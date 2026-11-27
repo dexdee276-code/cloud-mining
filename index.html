@@ -6581,7 +6581,8 @@ function loadPublicStats(){
 function paintPublicStats(){
   const set=function(id,v){const e=document.getElementById(id);if(e)e.textContent=v;};
   const wd='$'+fmtUsd(_pub.wdTotal);
-  const lsr=document.getElementById('lsRow');if(lsr)lsr.style.display=_pub.members>0?'flex':'none';
+  const lsr=document.getElementById('lsRow');if(lsr)lsr.style.display='none';
+
   set('lsMembers',fmtN(_pub.members));set('lsWd',wd);set('lsWdCount',fmtN(_pub.wdCount));
   set('pstMembers',fmtN(_pub.members));set('pstWd',wd);set('pstWdCount',fmtN(_pub.wdCount));
   paintRank();paintProof();
