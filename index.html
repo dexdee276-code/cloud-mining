@@ -7127,9 +7127,9 @@ let toastT;
 function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3000)}
 
 // ─── i18n LANGUAGE SYSTEM ───
-let LANG = localStorage.getItem('cm_lang') || 'lo';
+let LANG = localStorage.getItem('cm_lang') || 'th';
 // Reset to Thai if stored value is invalid
-if(!['th','en','lo'].includes(LANG)) LANG = 'lo';
+if(!['th','en','lo'].includes(LANG)) LANG = 'th';
 
 const I18N = {
   th: {
