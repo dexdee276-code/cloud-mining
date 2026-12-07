@@ -1446,6 +1446,24 @@ body:has(#adminScreen.active) #contactFab{display:none}
     <div style="font-family:'Share Tech Mono',monospace;font-size:0.58rem;color:var(--text-dim);margin-top:0.5rem;">ใส่เฉพาะ QR ก็ได้ ถ้าไม่ใส่บัญชี ลูกค้าจะเห็นแค่ QR</div>
   </div>
 
+  <!-- บาทไทย -->
+  <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1.2rem;margin-bottom:1rem;">
+    <div style="font-family:'Orbitron',monospace;font-size:0.72rem;color:var(--gold);margin-bottom:0.8rem;">฿ เติมด้วยบาทไทย (THB)</div>
+    <div style="font-family:'Share Tech Mono',monospace;font-size:0.58rem;color:var(--text-dim);margin-bottom:0.6rem;">ลูกค้าจะเห็นตัวเลือกบาทก็ต่อเมื่อใส่อัตรา และใส่เลขบัญชีหรืออัปโหลด QR อย่างใดอย่างหนึ่ง (เว้นอัตราว่าง = ปิดเติมเป็นบาท)</div>
+    <div style="font-family:'Share Tech Mono',monospace;font-size:0.6rem;color:var(--text-dim);margin-bottom:0.3rem;">อัตรา: 1 USDT = กี่บาท</div>
+    <input type="number" id="thbRateInput" inputmode="decimal" placeholder="เช่น 34" style="width:100%;padding:0.65rem;background:rgba(0,0,0,0.3);border:none;border-bottom:1px solid rgba(255,215,0,0.3);color:var(--gold);font-family:'Share Tech Mono',monospace;margin-bottom:0.6rem;outline:none;">
+    <div style="font-family:'Share Tech Mono',monospace;font-size:0.6rem;color:var(--text-dim);margin-bottom:0.3rem;">ธนาคาร / PromptPay (ไม่บังคับ)</div>
+    <input type="text" id="thbBankInput" placeholder="เช่น กสิกรไทย" style="width:100%;padding:0.65rem;background:rgba(0,0,0,0.3);border:none;border-bottom:1px solid rgba(255,215,0,0.3);color:var(--text);font-family:'Share Tech Mono',monospace;margin-bottom:0.6rem;outline:none;">
+    <div style="font-family:'Share Tech Mono',monospace;font-size:0.6rem;color:var(--text-dim);margin-bottom:0.3rem;">ชื่อบัญชี (ไม่บังคับ)</div>
+    <input type="text" id="thbAccNameInput" style="width:100%;padding:0.65rem;background:rgba(0,0,0,0.3);border:none;border-bottom:1px solid rgba(255,215,0,0.3);color:var(--text);font-family:'Share Tech Mono',monospace;margin-bottom:0.6rem;outline:none;">
+    <div style="font-family:'Share Tech Mono',monospace;font-size:0.6rem;color:var(--text-dim);margin-bottom:0.3rem;">เลขบัญชี / เลข PromptPay</div>
+    <input type="text" id="thbAccNoInput" inputmode="numeric" style="width:100%;padding:0.65rem;background:rgba(0,0,0,0.3);border:none;border-bottom:1px solid rgba(255,215,0,0.3);color:var(--text);font-family:'Share Tech Mono',monospace;margin-bottom:0.8rem;outline:none;">
+    <div style="font-family:'Share Tech Mono',monospace;font-size:0.6rem;color:var(--text-dim);margin-bottom:0.3rem;">QR รับเงินบาท (ไม่บังคับ)</div>
+    <input type="file" accept="image/*" onchange="uploadAdminThbQR(event)" style="width:100%;color:var(--text-dim);font-size:0.7rem;margin-bottom:0.4rem;">
+    <div id="thbQrPrev" style="margin-bottom:0.8rem;"></div>
+    <button onclick="saveThbSettings()" class="btn btn-gold" style="width:100%;padding:0.7rem;">💾 บันทึกอัตราและบัญชีบาท</button>
+  </div>
+
   <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1.2rem;margin-bottom:1rem;">
     <div style="font-family:'Orbitron',monospace;font-size:0.72rem;color:var(--green);margin-bottom:0.8rem;">💎 เติมด้วย USDT (โอนตรง)</div>
     <div style="font-family:'Share Tech Mono',monospace;font-size:0.6rem;color:var(--text-dim);margin-bottom:0.3rem;">เครือข่าย</div>
@@ -5496,15 +5514,41 @@ function loadAdminQRPreview(){
 let _tpInfo={}, _tpPending=null;
 function fmtLak(n){return Math.round(parseFloat(n)||0).toLocaleString('en-US');}
 function lakRateOf(info){const r=parseFloat(info&&info.lakRate);return (isFinite(r)&&r>0)?r:DEFAULT_LAK_RATE;}
+// ── เติมเป็นบาท (THB): เปิดให้ลูกค้าเห็นต่อเมื่อแอดมินตั้งอัตราบาท + บัญชี/QR แล้วเท่านั้น ──
+let _tpCur='LAK';
+function thbRateOf(info){const r=parseFloat(info&&info.thbRate);return (isFinite(r)&&r>0)?r:0;}
+function thbEnabled(info){return thbRateOf(info)>0&&!!(info&&(info.thbAccNo||info.thbQr));}
+function curRateOf(info,c){return c==='THB'?thbRateOf(info):lakRateOf(info);}
+function curSym(c){return c==='THB'?'฿':'₭';}
 function lakToUsdt(lak,rate){return rate>0?Math.floor((lak/rate)*100)/100:0;}
 function tpQuick(n){
   const i=document.getElementById('tpAmt');
   if(i){i.value=n;tpLakPreview();}
 }
+function tpSetCur(c){
+  _tpCur=(c==='THB'&&thbEnabled(_tpInfo))?'THB':'LAK';
+  var t=_tpCur==='THB';
+  var a=document.getElementById('tpCurLak'),b=document.getElementById('tpCurThb');
+  if(a)a.className=t?'':'on';if(b)b.className=t?'on':'';
+  var l=document.getElementById('tpAmtLbl');if(l)l.textContent=t?'จำนวนเงินบาท (THB) ที่ต้องการโอน':'จำนวนเงินกีบ (LAK) ที่ต้องการโอน';
+  var sy=document.getElementById('tpInSym');if(sy)sy.textContent=curSym(_tpCur);
+  var i=document.getElementById('tpAmt');if(i){i.placeholder=t?'1000':'500000';i.value='';}
+  var ch=document.getElementById('tpChips');
+  if(ch)ch.innerHTML=t
+    ?'<button type="button" onclick="tpQuick(500)">฿500</button><button type="button" onclick="tpQuick(1000)">฿1,000</button><button type="button" onclick="tpQuick(5000)">฿5,000</button><button type="button" onclick="tpQuick(10000)">฿10,000</button>'
+    :'<button type="button" onclick="tpQuick(500000)">500K</button><button type="button" onclick="tpQuick(1000000)">1M</button><button type="button" onclick="tpQuick(5000000)">5M</button><button type="button" onclick="tpQuick(10000000)">10M</button>';
+  tpLakPreview();
+}
+function tpShowCurTabs(){
+  var ct=document.getElementById('tpCurTabs');
+  var on=thbEnabled(_tpInfo);
+  if(ct)ct.style.display=on?'grid':'none';
+  if(!on&&_tpCur==='THB')tpSetCur('LAK');
+}
 function tpLakPreview(){
-  const rate=lakRateOf(_tpInfo);
+  const rate=curRateOf(_tpInfo,_tpCur);
   const rl=document.getElementById('tpRateLine');
-  if(rl)rl.textContent=rate?('อัตราแลกเปลี่ยน 1 USDT = ₭ '+fmtLak(rate)):'⚠ ยังไม่ได้ตั้งอัตราแลกเปลี่ยน กรุณาติดต่อ Admin';
+  if(rl)rl.textContent=rate?('อัตราแลกเปลี่ยน 1 USDT = '+curSym(_tpCur)+' '+fmtLak(rate)):'⚠ ยังไม่ได้ตั้งอัตราแลกเปลี่ยน กรุณาติดต่อ Admin';
   const p=document.getElementById('tpLakPrev');
   if(!p)return;
   const lak=Math.round(parseFloat(document.getElementById('tpAmt')?document.getElementById('tpAmt').value:0)||0);
@@ -5512,14 +5556,15 @@ function tpLakPreview(){
   const u=lakToUsdt(lak,rate);
   p.textContent='≈ $'+u.toLocaleString()+' USDT';
 }
-function parseLakAmt(v,rate){
+function parseLakAmt(v,rate,cur){
+  cur=cur||'LAK';var sy=curSym(cur);
   if(!rate){showToast('⚠ ยังไม่ได้ตั้งอัตราแลกเปลี่ยน กรุณาติดต่อ Admin');return null;}
   const lak=Math.round(parseFloat(v)||0);
-  if(!isFinite(lak)||lak<=0){showToast('⚠ กรอกจำนวนเงินกีบก่อนครับ');return null;}
+  if(!isFinite(lak)||lak<=0){showToast(cur==='THB'?'⚠ กรอกจำนวนเงินบาทก่อนครับ':'⚠ กรอกจำนวนเงินกีบก่อนครับ');return null;}
   const usdt=lakToUsdt(lak,rate);
-  if(usdt<TOPUP_MIN){showToast('⚠ เติมขั้นต่ำ ₭'+fmtLak(TOPUP_MIN*rate)+' (≈ $'+TOPUP_MIN+')');return null;}
+  if(usdt<TOPUP_MIN){showToast('⚠ เติมขั้นต่ำ '+sy+fmtLak(Math.ceil(TOPUP_MIN*rate))+' (≈ $'+TOPUP_MIN+')');return null;}
   if(usdt>TOPUP_MAX){showToast('⚠ เติมสูงสุด $'+TOPUP_MAX.toLocaleString()+' ต่อครั้ง');return null;}
-  return {lak:lak,rate:rate,usdt:usdt};
+  return {lak:lak,rate:rate,usdt:usdt,cur:cur};
 }
 let _tpInfoReady=false;
 function showTopupQR(){
@@ -5529,28 +5574,31 @@ function showTopupQR(){
   const run=function(info){
    try{
     _tpInfo=info||{};
-    const q=parseLakAmt(raw,lakRateOf(_tpInfo));
+    const q=parseLakAmt(raw,curRateOf(_tpInfo,_tpCur),_tpCur);
     if(!q)return;
     _tpPending=q;
     tpxGo(2);
+    const pf=(q.cur==='THB')?'thb':'lak';
+    const sm=document.getElementById('tpSym');if(sm)sm.textContent=curSym(q.cur);
     document.getElementById('tpAmtDisplay').textContent=fmtLak(q.lak);
     const g=document.getElementById('tpUsdtGet');
     if(g)g.textContent='ได้รับ ≈ $'+q.usdt.toLocaleString()+' USDT';
     const rn=document.getElementById('tpRateNote');
-    if(rn)rn.textContent='อัตรา 1 USDT = ₭ '+fmtLak(q.rate);
+    if(rn)rn.textContent='อัตรา 1 USDT = '+curSym(q.cur)+' '+fmtLak(q.rate);
     const bank=document.getElementById('tpNetworkDisplay');
-    if(bank)bank.textContent=_tpInfo.lakBank||'BANK';
+    if(bank)bank.textContent=_tpInfo[pf+'Bank']||'BANK';
     const nm=document.getElementById('tpAccName');
-    if(nm)nm.textContent=_tpInfo.lakAccName||'-';
-    const ab=document.getElementById('tpAccBox');if(ab)ab.style.display=_tpInfo.lakAccName?'':'none';
+    if(nm)nm.textContent=_tpInfo[pf+'AccName']||'-';
+    const ab=document.getElementById('tpAccBox');if(ab)ab.style.display=_tpInfo[pf+'AccName']?'':'none';
     const ac=document.getElementById('tpAddrText');
-    const n=_tpInfo.lakAccNo||'';
+    const n=_tpInfo[pf+'AccNo']||'';
     if(ac){ac.textContent=n;ac.setAttribute('data-addr',n);}
     const box=document.querySelector('#tpStep2 .tpx-addr');
-    if(box)box.style.display=(n||_tpInfo.lakAccName||_tpInfo.lakBank)?'':'none';
+    if(box)box.style.display=(n||_tpInfo[pf+'AccName']||_tpInfo[pf+'Bank'])?'':'none';
     const cp=document.querySelector('#tpStep2 .tpx-copy2');
     if(cp)cp.style.display=n?'':'none';
-    fillTopupInfo({qrImage:_tpInfo.qrImage},{qr:'tpQRWrap',qrSize:180,addr:'__none__'});
+    fillTopupInfo({qrImage:(q.cur==='THB'?_tpInfo.thbQr:_tpInfo.qrImage)},{qr:'tpQRWrap',qrSize:180,addr:'__none__'});
+    const qw=document.querySelector('#tpStep2 .tpx-qr');if(qw)qw.style.display=(q.cur==='THB'&&!_tpInfo.thbQr)?'none':'';
    }catch(e){showToast('❌ เกิดข้อผิดพลาด ลองใหม่อีกครั้ง');}
    restore();
   };
@@ -5569,7 +5617,7 @@ function tpConfirmDone(){
     _tpPending=null;_tpSlip=null;
   },function(){
     if(btn){btn.disabled=false;btn.style.opacity='1';}
-  },{currency:'LAK',lak:q.lak,rate:q.rate,_slip:_tpSlip});
+  },(q.cur==='THB')?{currency:'THB',thb:q.lak,rate:q.rate,_slip:_tpSlip}:{currency:'LAK',lak:q.lak,rate:q.rate,_slip:_tpSlip});
 }
 // แจ้งแอดมินทาง Telegram ผ่าน /api/notify (ส่งแค่ชนิด+รหัสคำขอ ข้อมูลจริงเซิร์ฟเวอร์ไปอ่านจาก Firebase เอง) ล้มเหลวเงียบ ไม่กระทบลูกค้า
 function notifyAdmin(type,key){
@@ -5604,7 +5652,7 @@ function submitTopupRequest(amt,onOk,onFail,extra){
 // ── เติมด้วย USDT โดยตรง ──
 function tpInitMethods(){
   loadTopupInfo(function(info){
-    _tpInfo=info||{};_tpInfoReady=true;
+    _tpInfo=info||{};_tpInfoReady=true;tpShowCurTabs();
     const ok=!!(_tpInfo.usdtAddr&&validUsdtAddr(_tpInfo.usdtAddr,_tpInfo.usdtNetwork||'TRC20'));
     const t=document.getElementById('tpTabs');
     window._tpUsdtOk=ok;if(t)t.style.display=(ok&&_tpxN===1)?'grid':'none';
@@ -5641,7 +5689,7 @@ function tpxBack(){if(_tpxN===3)tpxGo(2);else if(_tpxN===2)tpxGo(1);}
 function tpxSlip(){
   var q=_tpPending;if(!q){showToast('⚠ ไม่พบจำนวน');return;}
   var a=document.getElementById('tpSumLak'),b=document.getElementById('tpSumUsdt');
-  if(a)a.textContent='₭'+fmtLak(q.lak);if(b)b.textContent='≈ $'+q.usdt.toLocaleString()+' USDT';
+  if(a)a.textContent=curSym(q.cur)+fmtLak(q.lak);if(b)b.textContent='≈ $'+q.usdt.toLocaleString()+' USDT';
   tpxGo(3);
 }
 function tpCopyAmt(){
@@ -5745,6 +5793,10 @@ function viewTopupSlip(key){
   }).catch(function(){showToast('❌ โหลดสลิปไม่สำเร็จ');});
 }
 function topupAmtLabel(r){
+  if(r.currency==='THB'){
+    const u=(r.creditedUsdt!=null)?parseFloat(r.creditedUsdt):lakToUsdt(Math.round(parseFloat(r.thb)||0),parseFloat(r.rate)||0);
+    return '฿ '+fmtLak(r.thb)+' ≈ $'+(u||0).toLocaleString();
+  }
   if(r.currency==='LAK'){
     const u=(r.creditedUsdt!=null)?parseFloat(r.creditedUsdt):lakToUsdt(Math.round(parseFloat(r.lak)||0),parseFloat(r.rate)||0);
     return '₭ '+fmtLak(r.lak)+' ≈ $'+(u||0).toLocaleString();
@@ -5768,14 +5820,25 @@ function renderTopupBanner(){
 function approveTopup(fbKey){
   if(!window._db||!fbKey)return;
   const reqRef=window._db.ref('topup_reqs/'+fbKey);
-  Promise.all([reqRef.once('value'),window._db.ref('settings/lakRate').once('value'),window._db.ref('topup_reqs').once('value')]).then(function(res){
+  Promise.all([reqRef.once('value'),window._db.ref('settings/lakRate').once('value'),window._db.ref('topup_reqs').once('value'),window._db.ref('settings/thbRate').once('value')]).then(function(res){
     const snap=res[0];
     if(!snap.exists()){showToast('❌ ไม่พบคำขอ');return;}
     const r=snap.val();
     if(r.status!=='pending'){showToast('⚠ คำขอนี้ถูกดำเนินการไปแล้ว');renderAdminTopup(currentFilter);return;}
     const user=r.user;
     let amt=0, desc='';
-    if(r.currency==='LAK'){
+    if(r.currency==='THB'){
+      const thb=Math.round(parseFloat(r.thb)||0);
+      const rate=parseFloat(res[3].exists()?res[3].val():0)||0;
+      if(!(thb>0)||!(rate>0)){showToast('❌ ตั้งอัตราบาทที่แท็บตั้งค่าก่อน');return;}
+      amt=lakToUsdt(thb,rate);
+      const changed=(parseFloat(r.rate)||0)!==rate;
+      const msg='อนุมัติ '+user+'\nรับโอน ฿ '+fmtLak(thb)+'\nอัตราปัจจุบัน 1 USDT = ฿ '+fmtLak(rate)+'\nเติมให้ $'+amt.toLocaleString()+' USDT'
+        +(changed?'\n\n⚠ อัตราที่ลูกค้าเห็นตอนส่งคำขอคือ ฿ '+fmtLak(r.rate)+' (ต่างจากปัจจุบัน)':'')
+        +'\n\nยืนยันว่าตรวจยอดเงินเข้าบัญชีแล้ว?';
+      if(!confirm(msg))return;
+      desc='✅ เติม ฿'+fmtLak(thb)+' → $'+amt.toLocaleString()+' USDT (อนุมัติแล้ว)';
+    } else if(r.currency==='LAK'){
       const lak=Math.round(parseFloat(r.lak)||0);
       const rate=parseFloat(res[1].exists()?res[1].val():0)||DEFAULT_LAK_RATE;
       if(!(lak>0)||!(rate>0)){showToast('❌ ตั้งอัตราแลกเปลี่ยนที่แท็บตั้งค่าก่อน');return;}
@@ -5824,6 +5887,48 @@ function saveLakSettings(){
     showToast('✅ บันทึกอัตราและบัญชีรับโอนแล้ว');
   }).catch(function(){showToast('❌ บันทึกไม่สำเร็จ');});
 }
+function saveThbSettings(){
+  const g=function(id){const e=document.getElementById(id);return e?e.value.trim():'';};
+  const raw=g('thbRateInput');
+  const rate=raw===''?null:parseFloat(raw);
+  if(rate!==null&&(!(rate>0)||!isFinite(rate))){showToast('⚠ อัตรา (บาทต่อ 1 USDT) ต้องเป็นตัวเลขมากกว่า 0');return;}
+  if(!window._db){showToast('❌ ไม่มี Firebase');return;}
+  window._db.ref('settings').update({thbRate:rate,thbBank:g('thbBankInput')||null,thbAccName:g('thbAccNameInput')||null,thbAccNo:g('thbAccNoInput')||null}).then(function(){
+    showToast(rate===null?'✅ ปิดการเติมเป็นบาทแล้ว':'✅ บันทึกอัตราและบัญชีบาทแล้ว');
+  }).catch(function(){showToast('❌ บันทึกไม่สำเร็จ');});
+}
+function thbQrPreview(d){
+  var w=document.getElementById('thbQrPrev');if(!w)return;
+  w.innerHTML='';
+  if(d&&String(d).indexOf('data:image/')===0){
+    var im=document.createElement('img');im.src=d;im.style.cssText='width:150px;height:150px;object-fit:contain;background:#fff;padding:6px;border-radius:10px;';w.appendChild(im);
+    var rm=document.createElement('button');rm.type='button';rm.textContent='🗑 ลบ QR บาท';rm.style.cssText='display:block;margin-top:0.4rem;padding:0.4rem 0.8rem;background:transparent;border:1px solid rgba(248,113,113,.5);color:#fca5a5;border-radius:8px;cursor:pointer;font-size:0.65rem;';
+    rm.onclick=function(){if(!confirm('ลบ QR รับเงินบาท?'))return;window._db.ref('settings/thbQr').remove().then(function(){thbQrPreview('');showToast('✅ ลบ QR บาทแล้ว');});};
+    w.appendChild(rm);
+  }
+}
+function uploadAdminThbQR(e){
+  const file=e.target.files&&e.target.files[0];
+  if(!file)return;
+  const reader=new FileReader();
+  reader.onload=function(ev){
+    const img=new Image();
+    img.onload=function(){
+      const k=Math.min(1,480/Math.max(img.width,img.height));
+      const c=document.createElement('canvas');
+      c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));
+      const ctx=c.getContext('2d');
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+      ctx.drawImage(img,0,0,c.width,c.height);
+      const data=c.toDataURL('image/jpeg',0.85);
+      if(!window._db){showToast('❌ ไม่มี Firebase');return;}
+      window._db.ref('settings/thbQr').set(data).then(function(){thbQrPreview(data);showToast('✅ อัปโหลด QR บาทสำเร็จ');}).catch(function(){showToast('❌ อัปโหลดไม่สำเร็จ');});
+    };
+    img.onerror=function(){showToast('❌ ไฟล์รูปไม่ถูกต้อง');};
+    img.src=ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
 function loadLakSettings(){
   if(!window._db)return;
   window._db.ref('settings').once('value').then(function(s){
@@ -5831,6 +5936,7 @@ function loadLakSettings(){
     const d=s.val();
     const set=function(id,v){const e=document.getElementById(id);if(e&&v!=null)e.value=v;};
     set('lakRateInput',d.lakRate);set('lakBankInput',d.lakBank);set('lakAccNameInput',d.lakAccName);set('lakAccNoInput',d.lakAccNo);
+    set('thbRateInput',d.thbRate);set('thbBankInput',d.thbBank);set('thbAccNameInput',d.thbAccName);set('thbAccNoInput',d.thbAccNo);thbQrPreview(d.thbQr);
   }).catch(function(){});
 }
 
@@ -6371,9 +6477,10 @@ function showTopupPopupBase(){
       <div id="tpStep1" style="display:flex;flex-direction:column;gap:12px">
         <div id="tpLastReq"></div>
         <div class="tpx-card">
-          <label class="tpx-lbl" for="tpAmt">จำนวนเงินกีบ (LAK) ที่ต้องการโอน</label>
-          <div class="tpx-in"><span>₭</span><input type="number" id="tpAmt" inputmode="numeric" placeholder="500000" oninput="tpLakPreview()"></div>
-          <div class="tpx-chips">
+          <div class="tpx-seg" id="tpCurTabs" style="display:none"><button type="button" id="tpCurLak" class="on" onclick="tpSetCur('LAK')">₭ กีบ (LAK)</button><button type="button" id="tpCurThb" onclick="tpSetCur('THB')">฿ บาท (THB)</button></div>
+          <label class="tpx-lbl" id="tpAmtLbl" for="tpAmt">จำนวนเงินกีบ (LAK) ที่ต้องการโอน</label>
+          <div class="tpx-in"><span id="tpInSym">₭</span><input type="number" id="tpAmt" inputmode="numeric" placeholder="500000" oninput="tpLakPreview()"></div>
+          <div class="tpx-chips" id="tpChips">
             <button type="button" onclick="tpQuick(500000)">500K</button>
             <button type="button" onclick="tpQuick(1000000)">1M</button>
             <button type="button" onclick="tpQuick(5000000)">5M</button>
@@ -6391,7 +6498,7 @@ function showTopupPopupBase(){
       <!-- ขั้น 2: โอนเงิน -->
       <div id="tpStep2" style="display:none;flex-direction:column;gap:12px">
         <div class="tpx-amtc">
-          <div style="min-width:0"><div class="s">โอนตามจำนวนนี้ให้ตรง</div><div class="n">₭<span id="tpAmtDisplay">0</span></div><div class="g" id="tpUsdtGet"></div></div>
+          <div style="min-width:0"><div class="s">โอนตามจำนวนนี้ให้ตรง</div><div class="n"><span id="tpSym">₭</span><span id="tpAmtDisplay">0</span></div><div class="g" id="tpUsdtGet"></div></div>
           <button type="button" class="tpx-copy" onclick="tpCopyAmt()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>คัดลอก</button>
         </div>
         <div class="tpx-qr"><div id="tpQRWrap"></div></div>
@@ -6439,7 +6546,7 @@ function showTopupPopupBase(){
   _tpxN=1;window._tpUsdtOk=false;
   renderTopupBanner();
   _tpSlip=null;
-  loadTopupInfo(function(i){_tpInfo=i||{};tpLakPreview();tpFirstBonusNote(_tpInfo);});
+  _tpCur='LAK';loadTopupInfo(function(i){_tpInfo=i||{};tpShowCurTabs();tpLakPreview();tpFirstBonusNote(_tpInfo);});
 }
 
 let _tpCurrentAmt=0;
@@ -7566,7 +7673,7 @@ Object.assign(TRD,{"ราคาปิดก่อนหน้า":["ລາຄ�
 Object.assign(TRD,{"ปิดก่อนหน้า":["ປິດກ່ອນໜ້າ","Prev. close"],"ล่าสุด":["ຫຼ້າສຸດ","Latest"],"กราฟจะยาวขึ้นเมื่อแอดมินอัปเดตราคา":["ກຣາຟຈະຍາວຂຶ້ນເມື່ອແອັດມິນອັບເດດລາຄາ","The chart grows as the admin updates prices"]});
 Object.assign(TRD,{"ราคาย้อนหลัง":["ລາຄາຍ້ອນຫຼັງ","Price history"],"แรงสุดวันนี้":["ແຮງສຸດມື້ນີ້","Biggest movers today"],"ช่วงราคา":["ຊ່ວງລາຄາ","Price range"],"ต่ำ":["ຕ່ຳ","Low"],"สูง":["ສູງ","High"],"วันนี้":["ມື້ນີ້","Today"],"สัปดาห์":["ອາທິດ","weeks"],"สร้างกำไร":["ສ້າງກຳໄລ","Earn"],"เลือกวิธีสร้างกำไร":["ເລືອກວິທີສ້າງກຳໄລ","Choose how to earn"],"ซื้อขายหุ้นดังทั่วโลก ราคาตามตลาดจริง":["ຊື້ຂາຍຮຸ້ນດັງທົ່ວໂລກ ລາຄາຕາມຕະຫຼາດຈິງ","Trade top global stocks at real market prices"],"ลงทุนสัญญาขุด รับกำไรทุกวัน":["ລົງທຶນສັນຍາຂຸດ ຮັບກຳໄລທຸກວັນ","Invest in mining contracts and earn daily profit"],"เร็วๆ นี้":["ໄວໆ ນີ້","Coming soon"],"เกี่ยวกับบริษัท":["ກ່ຽວກັບບໍລິສັດ","About the company"],"ประเทศ":["ປະເທດ","Country"],"ภาคธุรกิจ":["ພາກທຸລະກິດ","Sector"],"ค้นหาหุ้น เช่น":["ຄົ້ນຫາຮຸ້ນ ເຊັ່ນ","Search stocks e.g."],"ทั้งหมด":["ທັງໝົດ","All"],"ขึ้น":["ຂຶ້ນ","Up"],"ลง":["ລົງ","Down"],"ไม่พบหุ้นที่ค้นหา":["ບໍ່ພົບຮຸ້ນທີ່ຄົ້ນຫາ","No stocks found"],"เทียบราคาปิดก่อนหน้า":["ທຽບລາຄາປິດກ່ອນໜ້າ","vs previous close"],"มูลค่าพอร์ตรวม":["ມູນຄ່າພອດລວມ","Total portfolio value"],"ยอดเงิน":["ຍອດເງິນ","Balance"],"พอร์ต":["ພອດ","Portfolio"],"คำสั่ง":["ຄຳສັ່ງ","Orders"],"ตลาดเปิด":["ຕະຫຼາດເປີດ","Market open"],"ตลาดปิด":["ຕະຫຼາດປິດ","Market closed"],"สถานะตลาด":["ສະຖານະຕະຫຼາດ","Market status"],"ค่าธรรมเนียม":["ຄ່າທຳນຽມ","Fee"],"ตลาดปิดอยู่ คำสั่งจะดำเนินการหลังตลาดเปิด ราคาอาจต่างจากที่แสดง":["ຕະຫຼາດປິດຢູ່ ຄຳສັ່ງຈະດຳເນີນການຫຼັງຕະຫຼາດເປີດ ລາຄາອາດຕ່າງຈາກທີ່ສະແດງ","Market is closed. Your order will be processed after the market opens and the price may differ from the one shown"],"ปันผลต่อหุ้นต่อปี ประมาณ":["ເງິນປັນຜົນຕໍ່ຮຸ້ນຕໍ່ປີ ປະມານ","Dividend per share per year (est.)"],"ข้อมูลหุ้น":["ຂໍ້ມູນຮຸ້ນ","Stock info"],"สัญลักษณ์":["ສັນຍາລັກ","Symbol"]});
 Object.assign(TRD,{"ปันผลที่กำลังจะมาถึง":["ເງິນປັນຜົນທີ່ກຳລັງຈະມາເຖິງ", "Upcoming dividend"],"ปันผลต่อหุ้น":["ເງິນປັນຜົນຕໍ່ຮຸ້ນ", "Dividend per share"],"ต่อหุ้น":["ຕໍ່ຮຸ້ນ", "per share"],"ถือ":["ຖື", "holding"],"วันตัดสิทธิ์":["ວັນຕັດສິດ", "Ex-dividend date"],"กำหนดจ่าย":["ກຳນົດຈ່າຍ", "Payment date"],"คุณจะได้ประมาณ":["ທ່ານຈະໄດ້ປະມານ", "You will receive about"],"จ่ายประมาณ":["ຈ່າຍປະມານ", "Pays around"],"เทคโนโลยี":["ເທັກໂນໂລຢີ", "Tech"],"พลังงาน":["ພະລັງງານ", "Energy"],"สุขภาพ":["ສຸຂະພາບ", "Health"],"สินค้าและบริการ":["ສິນຄ້າແລະບໍລິການ", "Consumer"],"อุตสาหกรรม":["ອຸດສາຫະກຳ", "Industrial"],"ยานยนต์":["ຍານຍົນ", "Auto"],"อื่นๆ":["ອື່ນໆ", "Other"],"สัดส่วนพอร์ต":["ສັດສ່ວນພອດ", "Portfolio mix"],"ตามหุ้น":["ຕາມຮຸ້ນ", "By stock"],"ตามหมวด":["ຕາມໝວດ", "By category"],"การเงิน":["ການເງິນ", "Finance"],"โปรด":["ທີ່ມັກ", "Favorites"],"ยังไม่มีหุ้นโปรด กดดาวที่หุ้นเพื่อเก็บไว้ที่นี่":["ຍັງບໍ່ມີຮຸ້ນທີ່ມັກ ກົດດາວທີ່ຮຸ້ນເພື່ອເກັບໄວ້ບ່ອນນີ້", "No favorites yet. Tap the star on a stock to save it here"],"เพิ่มในรายการโปรดแล้ว":["ເພີ່ມໃນລາຍການທີ່ມັກແລ້ວ", "Added to favorites"],"นำออกจากรายการโปรดแล้ว":["ເອົາອອກຈາກລາຍການທີ່ມັກແລ້ວ", "Removed from favorites"],"ประวัติซื้อขาย":["ປະຫວັດຊື້ຂາຍ", "Trade history"],"ปันผล":["ເງິນປັນຜົນ", "Dividend"],"ปันผลประมาณต่อปี":["ເງິນປັນຜົນໂດຍປະມານຕໍ່ປີ", "Est. dividend per year"],"ค่าธรรมเนียมที่หัก":["ຄ່າທຳນຽມທີ່ຫັກ", "Fee deducted"],"ซื้อขายหุ้นดังทั่วโลก":["ຊື້ຂາຍຮຸ້ນດັງທົ່ວໂລກ","Trade famous stocks worldwide"],"ข้อมูลกราฟจากตลาด ราคาซื้อขายจริงตามที่แอดมินกำหนด":["ຂໍ້ມູນກຣາຟຈາກຕະຫຼາດ ລາຄາຊື້ຂາຍຈິງຕາມທີ່ແອັດມິນກຳນົດ","Chart data is from the market. Actual trade prices are set by the admin."]});
-Object.assign(TRD,{"กำไรประมาณการต่อวัน": ["ກຳໄລປະມານຕໍ່ມື້", "Estimated daily profit"], "กำไรสะสม วันที่": ["ກຳໄລສະສົມ ວັນທີ", "Accumulated profit · day"], "ขาดอีก": ["ຂາດອີກ", "short by"], "ตอนนี้": ["ຕອນນີ້", "current"], "ตัวเลขเป็นประมาณการตามสูตรของระบบ ไม่ใช่การรับประกันผลตอบแทน การลงทุนมีความเสี่ยง": ["ຕົວເລກເປັນການປະມານຕາມສູດຂອງລະບົບ ບໍ່ແມ່ນການຮັບປະກັນຜົນຕອບແທນ ການລົງທຶນມີຄວາມສ່ຽງ", "Figures are estimates from the system formula, not a guaranteed return. Investing carries risk."], "ท่านอยู่ระดับสูงสุดแล้ว": ["ທ່ານຢູ່ລະດັບສູງສຸດແລ້ວ", "You are at the top tier"], "ยอดคงเหลือหลังลงทุน": ["ຍອດຄົງເຫຼືອຫຼັງລົງທຶນ", "Balance after investing"], "ยอดในกระเป๋าอัปเดตแล้ว": ["ຍອດໃນກະເປົາອັບເດດແລ້ວ", "Your wallet balance is updated"], "ระดับปัจจุบันมีกรอบสีทอง": ["ລະດັບປັດຈຸບັນມີກອບສີທອງ", "the current tier has a gold frame"], "ระบบจะคำนวณกำไรให้ทันที": ["ລະບົບຈະຄຳນວນກຳໄລໃຫ້ທັນທີ", "The system calculates your profit instantly"], "รับคืนเมื่อครบสัญญา": ["ຮັບຄືນເມື່ອຄົບສັນຍາ", "Returned at contract end"], "ลงมาก อัตราต่อวันยิ่งสูง": ["ລົງຫຼາຍ ອັດຕາຕໍ່ມື້ຍິ່ງສູງ", "Invest more, higher daily rate"], "ลงเพิ่มอีก": ["ລົງເພີ່ມອີກ", "Add"], "อัตราตามจำนวนเงิน": ["ອັດຕາຕາມຈຳນວນເງິນ", "Rate by amount"], "เติมเงินก่อน": ["ເຕີມເງິນກ່ອນ", "Top up first"], "เพื่อขึ้นเป็น": ["ເພື່ອຂຶ້ນເປັນ", "to reach"], "เริ่มเพียง": ["ເລີ່ມພຽງ", "Start from"], "เลือกจำนวนเพื่อดูกำไร": ["ເລືອກຈຳນວນເພື່ອເບິ່ງກຳໄລ", "Choose an amount to see profit"], "เลื่อนดูกำไรสะสมตามวัน": ["ເລື່ອນເບິ່ງກຳໄລສະສົມຕາມວັນ", "Slide to see accumulated profit by day"], "เห็นกำไรประมาณการก่อนยืนยัน": ["ເຫັນກຳໄລປະມານກ່ອນຢືນຢັນ", "see the estimated profit before you confirm"], "ใส่จำนวนเพื่อเริ่มลงทุน": ["ໃສ່ຈຳນວນເພື່ອເລີ່ມລົງທຶນ", "Enter an amount to start"]});
+Object.assign(TRD,{"จำนวนเงินบาท (THB) ที่ต้องการโอน": ["ຈຳນວນເງິນບາດ (THB) ທີ່ຕ້ອງການໂອນ", "Thai baht (THB) amount to transfer"], "฿ บาท (THB)": ["฿ ບາດ (THB)", "฿ Thai baht (THB)"], "₭ กีบ (LAK)": ["₭ ກີບ (LAK)", "₭ Lao kip (LAK)"], "⚠ กรอกจำนวนเงินบาทก่อนครับ": ["⚠ ກະລຸນາໃສ່ຈຳນວນເງິນບາດກ່ອນ", "⚠ Please enter the baht amount first"], "กำไรประมาณการต่อวัน": ["ກຳໄລປະມານຕໍ່ມື້", "Estimated daily profit"], "กำไรสะสม วันที่": ["ກຳໄລສະສົມ ວັນທີ", "Accumulated profit · day"], "ขาดอีก": ["ຂາດອີກ", "short by"], "ตอนนี้": ["ຕອນນີ້", "current"], "ตัวเลขเป็นประมาณการตามสูตรของระบบ ไม่ใช่การรับประกันผลตอบแทน การลงทุนมีความเสี่ยง": ["ຕົວເລກເປັນການປະມານຕາມສູດຂອງລະບົບ ບໍ່ແມ່ນການຮັບປະກັນຜົນຕອບແທນ ການລົງທຶນມີຄວາມສ່ຽງ", "Figures are estimates from the system formula, not a guaranteed return. Investing carries risk."], "ท่านอยู่ระดับสูงสุดแล้ว": ["ທ່ານຢູ່ລະດັບສູງສຸດແລ້ວ", "You are at the top tier"], "ยอดคงเหลือหลังลงทุน": ["ຍອດຄົງເຫຼືອຫຼັງລົງທຶນ", "Balance after investing"], "ยอดในกระเป๋าอัปเดตแล้ว": ["ຍອດໃນກະເປົາອັບເດດແລ້ວ", "Your wallet balance is updated"], "ระดับปัจจุบันมีกรอบสีทอง": ["ລະດັບປັດຈຸບັນມີກອບສີທອງ", "the current tier has a gold frame"], "ระบบจะคำนวณกำไรให้ทันที": ["ລະບົບຈະຄຳນວນກຳໄລໃຫ້ທັນທີ", "The system calculates your profit instantly"], "รับคืนเมื่อครบสัญญา": ["ຮັບຄືນເມື່ອຄົບສັນຍາ", "Returned at contract end"], "ลงมาก อัตราต่อวันยิ่งสูง": ["ລົງຫຼາຍ ອັດຕາຕໍ່ມື້ຍິ່ງສູງ", "Invest more, higher daily rate"], "ลงเพิ่มอีก": ["ລົງເພີ່ມອີກ", "Add"], "อัตราตามจำนวนเงิน": ["ອັດຕາຕາມຈຳນວນເງິນ", "Rate by amount"], "เติมเงินก่อน": ["ເຕີມເງິນກ່ອນ", "Top up first"], "เพื่อขึ้นเป็น": ["ເພື່ອຂຶ້ນເປັນ", "to reach"], "เริ่มเพียง": ["ເລີ່ມພຽງ", "Start from"], "เลือกจำนวนเพื่อดูกำไร": ["ເລືອກຈຳນວນເພື່ອເບິ່ງກຳໄລ", "Choose an amount to see profit"], "เลื่อนดูกำไรสะสมตามวัน": ["ເລື່ອນເບິ່ງກຳໄລສະສົມຕາມວັນ", "Slide to see accumulated profit by day"], "เห็นกำไรประมาณการก่อนยืนยัน": ["ເຫັນກຳໄລປະມານກ່ອນຢືນຢັນ", "see the estimated profit before you confirm"], "ใส่จำนวนเพื่อเริ่มลงทุน": ["ໃສ່ຈຳນວນເພື່ອເລີ່ມລົງທຶນ", "Enter an amount to start"]});
 var _TH_RUN=/[฀-๿][฀-๿ ]*[฀-๿]|[฀-๿]/g;
 var _TH_ANY=/[฀-๿]/;
 function trStr(s){
