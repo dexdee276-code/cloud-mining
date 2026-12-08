@@ -925,6 +925,14 @@ body:has(#authScreen.active) #contactFab{display:none}
 .tpx-st.on{color:#fff;font-weight:700}.tpx-st.on i{background:#a855f7;border-color:#a855f7;color:#fff}
 .tpx-st.done{color:#86efac}.tpx-st.done i{background:#4ade80;border-color:#4ade80;color:#052e16}
 .tpx-ln{flex-grow:1;height:2px;background:rgba(255,255,255,.14);margin-top:14px}.tpx-ln.done{background:#4ade80}
+.fx-chip{border:1px solid rgba(168,85,247,.4);background:rgba(255,255,255,.05);color:#c9b8e8;border-radius:999px;padding:5px 14px;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.fx-chip.on{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tpx-ch{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:16px;border-radius:18px;border:1px solid rgba(168,85,247,.38);background:linear-gradient(160deg,#1d0f3a,#120826);color:#fff;font-family:inherit;cursor:pointer}
+.tpx-ch:active{transform:scale(.99);border-color:#a855f7}
+.tpx-ch .ic{flex:0 0 46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;background:rgba(124,58,237,.28);color:#ffd700}
+.tpx-ch .tt{font-size:16px;font-weight:700}
+.tpx-ch .ss{font-size:12px;color:#b6a7d6;margin-top:3px;line-height:1.5}
+.tpx-ch .ar{margin-left:auto;color:#a99bc7;font-size:20px}
 .tpx-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:5px;border-radius:16px;background:rgba(255,255,255,.05)}
 .tpx-seg button{height:44px;border:none;border-radius:12px;background:transparent;color:#b6a7d6;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .tpx-seg button.on{background:#7c3aed;color:#fff;font-weight:700}
@@ -1973,6 +1981,7 @@ body:has(#adminScreen.active) #contactFab{display:none}
         <span style="font-size:16px;font-weight:600;color:#fde68a">USDT</span>
       </div>
       <div id="wUsdLak" style="font-size:13px;color:#b6a7d6"></div>
+      <div id="wFxTog" style="display:none;gap:6px;margin-top:8px"><button type="button" id="wFxLak" class="fx-chip on" onclick="setDispCur('LAK')">₭ กีบ</button><button type="button" id="wFxThb" class="fx-chip" onclick="setDispCur('THB')">฿ บาท</button></div>
 
       <div style="margin-top:12px;border-radius:14px;padding:12px 14px;background:rgba(0,0,0,.28);display:flex;flex-direction:column;gap:8px">
         <div style="display:flex;justify-content:space-between;font-size:13px"><span style="color:#b6a7d6">ถอนได้ตอนนี้</span><span id="wWdable" class="rg-num" style="font-weight:700;color:#86efac">$0.00</span></div>
@@ -4640,6 +4649,37 @@ function walletLakRate(cb){
     _wLakRate=v>0?v:DEFAULT_LAK_RATE;_wLakAt=Date.now();cb(_wLakRate);
   }).catch(function(){cb(DEFAULT_LAK_RATE);});
 }
+// ── สกุลเงินที่ใช้แสดงผล (กีบ/บาท) สลับได้ตลอด จำค่าไว้ในเครื่องลูกค้า ──
+function dispCur(){try{return localStorage.getItem('cm_dcur')==='THB'?'THB':'LAK';}catch(e){return 'LAK';}}
+function fxRateTxt(r,c){return c==='THB'?((Math.abs(r-Math.round(r))<0.005)?String(Math.round(r)):r.toFixed(2)):Math.round(r).toLocaleString('en-US');}
+let _wRates=null,_wRatesAt=0;
+function walletRates(cb){
+  if(_wRates&&Date.now()-_wRatesAt<300000){cb(_wRates);return;}
+  var d={lak:DEFAULT_LAK_RATE,thb:0};
+  if(!window._db){cb(d);return;}
+  Promise.all([window._db.ref('settings/lakRate').once('value'),window._db.ref('settings/thbRate').once('value')]).then(function(r){
+    var l=r[0].exists()?parseFloat(r[0].val()):0,t=r[1].exists()?parseFloat(r[1].val()):0;
+    _wRates={lak:l>0?l:DEFAULT_LAK_RATE,thb:t>0?t:0};_wRatesAt=Date.now();cb(_wRates);
+  }).catch(function(){cb(d);});
+}
+function walletPaintFx(){
+  var ud=getUD();if(!ud)return;
+  var usd=ud.usd||0;
+  walletRates(function(r){
+    var cur=(dispCur()==='THB'&&r.thb>0)?'THB':'LAK';
+    var rate=cur==='THB'?r.thb:r.lak,sy=curSym(cur);
+    var e=document.getElementById('wUsdLak');
+    if(e)e.textContent='≈ '+sy+' '+Math.floor(usd*rate).toLocaleString('en-US')+'  ·  1 USDT = '+sy+' '+fxRateTxt(rate,cur);
+    var tg=document.getElementById('wFxTog');if(tg)tg.style.display=r.thb>0?'flex':'none';
+    var a=document.getElementById('wFxLak'),b=document.getElementById('wFxThb');
+    if(a)a.className='fx-chip'+(cur==='LAK'?' on':'');if(b)b.className='fx-chip'+(cur==='THB'?' on':'');
+  });
+}
+function setDispCur(c){
+  try{localStorage.setItem('cm_dcur',c==='THB'?'THB':'LAK');}catch(e){}
+  walletPaintFx();
+  try{renderTicker();}catch(e){}
+}
 function renderWallet(){
   const ud=getUD();if(!ud)return;
   const acs=(ud.packages||[]).filter(p=>p.remaining>0);
@@ -4661,7 +4701,7 @@ function renderWallet(){
     }
     if(lk>0){set('wLockAmt','$'+fm(lk,2));set('wLockNote','โบนัสถอนได้เมื่อลงทุนครบเงื่อนไข เหลือลงทุนอีก $'+fm(ud.bonusNeed||0,2));}
   }
-  walletLakRate(function(rate){set('wUsdLak','≈ ₭ '+Math.floor(usd*rate).toLocaleString('en-US')+'  ·  1 USDT = ₭ '+Math.round(rate).toLocaleString('en-US'));});
+  walletPaintFx();
   set('wZkp',rw.toFixed(6));set('wZkpUsd',fm(rw*ETH_RATE,2));set('wZkpLak','');
   set('wDaily',dailyEth.toFixed(6));set('wDailyUsd',fm(dailyEth*ETH_RATE,2));
   set('wActive',acs.length);set('wProfit','$'+fm(totalP,2));
@@ -5540,10 +5580,8 @@ function tpSetCur(c){
   tpLakPreview();
 }
 function tpShowCurTabs(){
-  var ct=document.getElementById('tpCurTabs');
-  var on=thbEnabled(_tpInfo);
-  if(ct)ct.style.display=on?'grid':'none';
-  if(!on&&_tpCur==='THB')tpSetCur('LAK');
+  var ct=document.getElementById('tpCurTabs');if(ct)ct.style.display='none';
+  if(!thbEnabled(_tpInfo)&&_tpCur==='THB')tpSetCur('LAK');
 }
 function tpLakPreview(){
   const rate=curRateOf(_tpInfo,_tpCur);
@@ -5655,7 +5693,7 @@ function tpInitMethods(){
     _tpInfo=info||{};_tpInfoReady=true;tpShowCurTabs();
     const ok=!!(_tpInfo.usdtAddr&&validUsdtAddr(_tpInfo.usdtAddr,_tpInfo.usdtNetwork||'TRC20'));
     const t=document.getElementById('tpTabs');
-    window._tpUsdtOk=ok;if(t)t.style.display=(ok&&_tpxN===1)?'grid':'none';
+    window._tpUsdtOk=ok;if(t)t.style.display='none';
     const net=_tpInfo.usdtNetwork||'TRC20';
     const nl=document.getElementById('tpuNet');if(nl)nl.textContent='เครือข่าย: '+(NET_LABEL[net]||net);
     const ad=document.getElementById('tpuAddr');if(ad){ad.textContent=_tpInfo.usdtAddr||'';ad.setAttribute('data-addr',_tpInfo.usdtAddr||'');}
@@ -5663,12 +5701,13 @@ function tpInitMethods(){
     if(q){q.innerHTML='';if(_tpInfo.usdtQr&&String(_tpInfo.usdtQr).indexOf('data:image/')===0){const im=document.createElement('img');im.src=_tpInfo.usdtQr;im.style.cssText='width:170px;height:170px;object-fit:contain;background:#fff;padding:6px;border-radius:10px;';q.appendChild(im);}}
     const w=document.getElementById('tpuWarn');
     if(w)w.textContent='⚠ โอนเฉพาะ USDT บนเครือข่าย '+net+' เท่านั้น ถ้าโอนผิดเครือข่ายหรือผิดเหรียญ เงินจะสูญหายและกู้คืนไม่ได้ · ยอดจะเข้าหลังแอดมินตรวจสอบ TXID';
+    tpDecideStart();
   });
 }
 var _tpxN=1;
 function tpxGo(n){
   _tpxN=n;
-  var ids={1:'tpStep1',2:'tpStep2',3:'tpStep2b',4:'tpStep3'};
+  var ids={0:'tpStep0',1:'tpStep1',2:'tpStep2',3:'tpStep2b',4:'tpStep3'};
   Object.keys(ids).forEach(function(k){var e=document.getElementById(ids[k]);if(e)e.style.display=(+k===n)?'flex':'none';});
   var u=document.getElementById('tpUsdt');if(u)u.style.display='none';
   var ck='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
@@ -5679,13 +5718,49 @@ function tpxGo(n){
     if(st.firstChild)st.firstChild.innerHTML=done?ck:String(i);
     var ln=document.getElementById('tpxL'+i);if(ln)ln.className='tpx-ln'+(n>i?' done':'');
   }
-  var sp=document.getElementById('tpSteps');if(sp)sp.style.display='flex';
-  var tb=document.getElementById('tpTabs');if(tb)tb.style.display=(n===1&&window._tpUsdtOk)?'grid':'none';
-  var b=document.getElementById('tpBack');if(b)b.style.visibility=(n===2||n===3)?'visible':'hidden';
-  var t=document.getElementById('tpTitle');if(t)t.textContent={1:'เติมเงิน',2:'โอนเงิน',3:'แนบสลิป',4:'ส่งคำขอแล้ว'}[n];
+  var sp=document.getElementById('tpSteps');if(sp)sp.style.display=(n===0)?'none':'flex';
+  var tb=document.getElementById('tpTabs');if(tb)tb.style.display='none';
+  var b=document.getElementById('tpBack');if(b)b.style.visibility=(n===2||n===3||(n===1&&_tpChooser))?'visible':'hidden';
+  var t=document.getElementById('tpTitle');if(t)t.textContent={0:'เติมเงิน',1:'เติมเงิน',2:'โอนเงิน',3:'แนบสลิป',4:'ส่งคำขอแล้ว'}[n];
   var bd=document.getElementById('tpxBody');if(bd)bd.scrollTop=0;
 }
-function tpxBack(){if(_tpxN===3)tpxGo(2);else if(_tpxN===2)tpxGo(1);}
+function tpxBack(){
+  var u=document.getElementById('tpUsdt');
+  if(u&&u.style.display==='flex'){tpxGo(0);return;}
+  if(_tpxN===3)tpxGo(2);else if(_tpxN===2)tpxGo(1);else if(_tpxN===1&&_tpChooser)tpxGo(0);
+}
+// ── เลือกช่องทางเติมเงินก่อน (กีบ / บาท / USDT) ──
+var _tpChooser=false,_tpDecided=false;
+function tpChannels(){var c=['LAK'];if(thbEnabled(_tpInfo))c.push('THB');if(window._tpUsdtOk)c.push('USDT');return c;}
+function tpRenderChooser(ch){
+  var w=document.getElementById('tpChoose');if(!w)return;
+  var net=_tpInfo.usdtNetwork||'TRC20';
+  var def={
+    LAK:{ic:'₭',t:'กีบลาว (LAK)',s:'โอนผ่านธนาคาร · อัตราแลกเปลี่ยน 1 USDT = ₭ '+fmtLak(lakRateOf(_tpInfo))},
+    THB:{ic:'฿',t:'บาทไทย (THB)',s:'โอนผ่านธนาคาร · อัตราแลกเปลี่ยน 1 USDT = ฿ '+fmtLak(thbRateOf(_tpInfo))},
+    USDT:{ic:'💎',t:'USDT (โอนตรง)',s:'โอน USDT เครือข่าย '+net}
+  };
+  w.innerHTML='';
+  ch.forEach(function(k){
+    var d=def[k],b=document.createElement('button');
+    b.type='button';b.className='tpx-ch';
+    b.innerHTML='<div class="ic">'+d.ic+'</div><div style="min-width:0"><div class="tt">'+d.t+'</div><div class="ss">'+d.s+'</div></div><div class="ar">›</div>';
+    b.onclick=function(){tpChoose(k);};
+    w.appendChild(b);
+  });
+}
+function tpChoose(k){
+  if(k==='USDT'){tpMethod('usdt');return;}
+  tpSetCur(k);tpxGo(1);
+}
+function tpDecideStart(){
+  if(_tpDecided)return;
+  _tpDecided=true;
+  var ch=tpChannels();
+  _tpChooser=ch.length>1;
+  if(_tpChooser){tpRenderChooser(ch);tpxGo(0);}
+  else{tpSetCur('LAK');tpxGo(1);}
+}
 function tpxSlip(){
   var q=_tpPending;if(!q){showToast('⚠ ไม่พบจำนวน');return;}
   var a=document.getElementById('tpSumLak'),b=document.getElementById('tpSumUsdt');
@@ -5702,10 +5777,10 @@ function tpMethod(m){
   var a=document.getElementById('tpTabLak'),b=document.getElementById('tpTabUsdt');
   if(a)a.className=u?'':'on';if(b)b.className=u?'on':'';
   if(u){
-    ['tpStep1','tpStep2','tpStep2b','tpStep3'].forEach(function(id){var e=document.getElementById(id);if(e)e.style.display='none';});
+    ['tpStep0','tpStep1','tpStep2','tpStep2b','tpStep3'].forEach(function(id){var e=document.getElementById(id);if(e)e.style.display='none';});
     var x=document.getElementById('tpUsdt');if(x)x.style.display='flex';
     var sp=document.getElementById('tpSteps');if(sp)sp.style.display='none';
-    var bk=document.getElementById('tpBack');if(bk)bk.style.visibility='hidden';
+    var bk=document.getElementById('tpBack');if(bk)bk.style.visibility=_tpChooser?'visible':'hidden';
     var t=document.getElementById('tpTitle');if(t)t.textContent='เติมด้วย USDT';
     var bd=document.getElementById('tpxBody');if(bd)bd.scrollTop=0;
   } else tpxGo(1);
@@ -5734,6 +5809,7 @@ function tpuSubmit(){
     const box=ov&&ov.querySelector('#tpUsdt');
     if(box)box.innerHTML='<div class="tpx-done"><div class="ck"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></div><h3>ส่งคำขอแล้ว</h3><p>แอดมินกำลังตรวจสอบ<br>ดูสถานะได้ที่ประวัติคำขอ</p></div>';
     const tabs=document.getElementById('tpTabs');if(tabs)tabs.style.display='none';
+    var bk2=document.getElementById('tpBack');if(bk2)bk2.style.visibility='hidden';
     _tpSlip=null;
   },function(){if(btn){btn.disabled=false;btn.style.opacity='1';}},{currency:'USDT',txid:tx,network:net,_slip:_tpSlip});
 }
@@ -6473,8 +6549,15 @@ function showTopupPopupBase(){
         <div class="tpx-ft"><button type="button" id="tpuBtn" class="tpx-cta ok" onclick="tpuSubmit()">ส่งคำขอเติม USDT</button></div>
       </div>
 
+      <!-- ขั้น 0: เลือกช่องทาง -->
+      <div id="tpStep0" style="display:flex;flex-direction:column;gap:12px">
+        <div id="tpLastReq0"></div>
+        <div class="tpx-lbl" style="font-size:15px">เลือกช่องทางเติมเงิน</div>
+        <div id="tpChoose" style="display:flex;flex-direction:column;gap:10px"><div style="color:#b6a7d6;font-size:13px;padding:14px 4px">กำลังโหลด...</div></div>
+      </div>
+
       <!-- ขั้น 1: จำนวน -->
-      <div id="tpStep1" style="display:flex;flex-direction:column;gap:12px">
+      <div id="tpStep1" style="display:none;flex-direction:column;gap:12px">
         <div id="tpLastReq"></div>
         <div class="tpx-card">
           <div class="tpx-seg" id="tpCurTabs" style="display:none"><button type="button" id="tpCurLak" class="on" onclick="tpSetCur('LAK')">₭ กีบ (LAK)</button><button type="button" id="tpCurThb" onclick="tpSetCur('THB')">฿ บาท (THB)</button></div>
@@ -6543,7 +6626,7 @@ function showTopupPopupBase(){
     </div>
   </div>`;
   document.body.appendChild(ov);
-  _tpxN=1;window._tpUsdtOk=false;
+  _tpxN=0;_tpChooser=false;_tpDecided=false;window._tpUsdtOk=false;
   renderTopupBanner();
   _tpSlip=null;
   _tpCur='LAK';loadTopupInfo(function(i){_tpInfo=i||{};tpShowCurTabs();tpLakPreview();tpFirstBonusNote(_tpInfo);});
@@ -6630,7 +6713,7 @@ function showHistoryPopup(){
 // ═══════════════════════════════════════════════
 // ─── ความน่าเชื่อถือ: สถิติจริง / ศูนย์ช่วยเหลือ / สถานะคำขอของฉัน ───
 // ═══════════════════════════════════════════════
-let _pub={rank:[],members:0,wdTotal:0,wdCount:0,recent:[],rate:DEFAULT_LAK_RATE};
+let _pub={rank:[],members:0,wdTotal:0,wdCount:0,recent:[],rate:DEFAULT_LAK_RATE,thb:0};
 function maskName(n){
   n=String(n||'');
   if(n.length<=2)return (n[0]||'*')+'*';
@@ -6676,10 +6759,11 @@ function loadPublicStats(){
   const db=window._db;if(!db)return;
   const val=function(p,d){return db.ref(p).once('value').then(function(s){return s.exists()?s.val():d;});};
   Promise.all([val('stats/members',0),val('stats/wdTotal',0),val('stats/wdCount',0),val('settings/lakRate',0),
-    db.ref('stats/recent').orderByKey().limitToLast(5).once('value'),db.ref('stats/rank').once('value')]).then(function(r){
+    db.ref('stats/recent').orderByKey().limitToLast(5).once('value'),db.ref('stats/rank').once('value'),val('settings/thbRate',0)]).then(function(r){
     _pub.rank=r[5]&&r[5].exists()?Object.values(r[5].val()).sort(function(a,b){return (b.v||0)-(a.v||0);}).slice(0,15):[];
     _pub.members=parseFloat(r[0])||0;_pub.wdTotal=parseFloat(r[1])||0;_pub.wdCount=parseFloat(r[2])||0;
     _pub.rate=(parseFloat(r[3])>0)?parseFloat(r[3]):DEFAULT_LAK_RATE;
+    _pub.thb=(parseFloat(r[6])>0)?parseFloat(r[6]):0;
     const rec=r[4].exists()?Object.values(r[4].val()):[];
     _pub.recent=rec.sort(function(a,b){return (b.time||0)-(a.time||0);}).slice(0,5);
     paintPublicStats();
@@ -6720,7 +6804,7 @@ function renderTicker(){
   const el=document.getElementById('tickerInner');if(!el)return;
   const items=[
     ['#4ade80','สมาชิก '+fmtN(_pub.members)+' คน'],
-    ['#c084fc','1 USDT = ₭ '+fmtN(_pub.rate)],
+    ['#c084fc',(dispCur()==='THB'&&_pub.thb>0)?('1 USDT = ฿ '+fxRateTxt(_pub.thb,'THB')):('1 USDT = ₭ '+fmtN(_pub.rate))],
     ['#4ade80','เติมและลงทุนขั้นต่ำ $'+TOPUP_MIN]
   ];
   const one=items.map(function(i){return '<div class="ticker-item2"><div class="tdot" style="background:'+i[0]+';box-shadow:0 0 5px '+i[0]+';"></div>'+escHtml(i[1])+'</div>';}).join('');
@@ -7673,7 +7757,7 @@ Object.assign(TRD,{"ราคาปิดก่อนหน้า":["ລາຄ�
 Object.assign(TRD,{"ปิดก่อนหน้า":["ປິດກ່ອນໜ້າ","Prev. close"],"ล่าสุด":["ຫຼ້າສຸດ","Latest"],"กราฟจะยาวขึ้นเมื่อแอดมินอัปเดตราคา":["ກຣາຟຈະຍາວຂຶ້ນເມື່ອແອັດມິນອັບເດດລາຄາ","The chart grows as the admin updates prices"]});
 Object.assign(TRD,{"ราคาย้อนหลัง":["ລາຄາຍ້ອນຫຼັງ","Price history"],"แรงสุดวันนี้":["ແຮງສຸດມື້ນີ້","Biggest movers today"],"ช่วงราคา":["ຊ່ວງລາຄາ","Price range"],"ต่ำ":["ຕ່ຳ","Low"],"สูง":["ສູງ","High"],"วันนี้":["ມື້ນີ້","Today"],"สัปดาห์":["ອາທິດ","weeks"],"สร้างกำไร":["ສ້າງກຳໄລ","Earn"],"เลือกวิธีสร้างกำไร":["ເລືອກວິທີສ້າງກຳໄລ","Choose how to earn"],"ซื้อขายหุ้นดังทั่วโลก ราคาตามตลาดจริง":["ຊື້ຂາຍຮຸ້ນດັງທົ່ວໂລກ ລາຄາຕາມຕະຫຼາດຈິງ","Trade top global stocks at real market prices"],"ลงทุนสัญญาขุด รับกำไรทุกวัน":["ລົງທຶນສັນຍາຂຸດ ຮັບກຳໄລທຸກວັນ","Invest in mining contracts and earn daily profit"],"เร็วๆ นี้":["ໄວໆ ນີ້","Coming soon"],"เกี่ยวกับบริษัท":["ກ່ຽວກັບບໍລິສັດ","About the company"],"ประเทศ":["ປະເທດ","Country"],"ภาคธุรกิจ":["ພາກທຸລະກິດ","Sector"],"ค้นหาหุ้น เช่น":["ຄົ້ນຫາຮຸ້ນ ເຊັ່ນ","Search stocks e.g."],"ทั้งหมด":["ທັງໝົດ","All"],"ขึ้น":["ຂຶ້ນ","Up"],"ลง":["ລົງ","Down"],"ไม่พบหุ้นที่ค้นหา":["ບໍ່ພົບຮຸ້ນທີ່ຄົ້ນຫາ","No stocks found"],"เทียบราคาปิดก่อนหน้า":["ທຽບລາຄາປິດກ່ອນໜ້າ","vs previous close"],"มูลค่าพอร์ตรวม":["ມູນຄ່າພອດລວມ","Total portfolio value"],"ยอดเงิน":["ຍອດເງິນ","Balance"],"พอร์ต":["ພອດ","Portfolio"],"คำสั่ง":["ຄຳສັ່ງ","Orders"],"ตลาดเปิด":["ຕະຫຼາດເປີດ","Market open"],"ตลาดปิด":["ຕະຫຼາດປິດ","Market closed"],"สถานะตลาด":["ສະຖານະຕະຫຼາດ","Market status"],"ค่าธรรมเนียม":["ຄ່າທຳນຽມ","Fee"],"ตลาดปิดอยู่ คำสั่งจะดำเนินการหลังตลาดเปิด ราคาอาจต่างจากที่แสดง":["ຕະຫຼາດປິດຢູ່ ຄຳສັ່ງຈະດຳເນີນການຫຼັງຕະຫຼາດເປີດ ລາຄາອາດຕ່າງຈາກທີ່ສະແດງ","Market is closed. Your order will be processed after the market opens and the price may differ from the one shown"],"ปันผลต่อหุ้นต่อปี ประมาณ":["ເງິນປັນຜົນຕໍ່ຮຸ້ນຕໍ່ປີ ປະມານ","Dividend per share per year (est.)"],"ข้อมูลหุ้น":["ຂໍ້ມູນຮຸ້ນ","Stock info"],"สัญลักษณ์":["ສັນຍາລັກ","Symbol"]});
 Object.assign(TRD,{"ปันผลที่กำลังจะมาถึง":["ເງິນປັນຜົນທີ່ກຳລັງຈະມາເຖິງ", "Upcoming dividend"],"ปันผลต่อหุ้น":["ເງິນປັນຜົນຕໍ່ຮຸ້ນ", "Dividend per share"],"ต่อหุ้น":["ຕໍ່ຮຸ້ນ", "per share"],"ถือ":["ຖື", "holding"],"วันตัดสิทธิ์":["ວັນຕັດສິດ", "Ex-dividend date"],"กำหนดจ่าย":["ກຳນົດຈ່າຍ", "Payment date"],"คุณจะได้ประมาณ":["ທ່ານຈະໄດ້ປະມານ", "You will receive about"],"จ่ายประมาณ":["ຈ່າຍປະມານ", "Pays around"],"เทคโนโลยี":["ເທັກໂນໂລຢີ", "Tech"],"พลังงาน":["ພະລັງງານ", "Energy"],"สุขภาพ":["ສຸຂະພາບ", "Health"],"สินค้าและบริการ":["ສິນຄ້າແລະບໍລິການ", "Consumer"],"อุตสาหกรรม":["ອຸດສາຫະກຳ", "Industrial"],"ยานยนต์":["ຍານຍົນ", "Auto"],"อื่นๆ":["ອື່ນໆ", "Other"],"สัดส่วนพอร์ต":["ສັດສ່ວນພອດ", "Portfolio mix"],"ตามหุ้น":["ຕາມຮຸ້ນ", "By stock"],"ตามหมวด":["ຕາມໝວດ", "By category"],"การเงิน":["ການເງິນ", "Finance"],"โปรด":["ທີ່ມັກ", "Favorites"],"ยังไม่มีหุ้นโปรด กดดาวที่หุ้นเพื่อเก็บไว้ที่นี่":["ຍັງບໍ່ມີຮຸ້ນທີ່ມັກ ກົດດາວທີ່ຮຸ້ນເພື່ອເກັບໄວ້ບ່ອນນີ້", "No favorites yet. Tap the star on a stock to save it here"],"เพิ่มในรายการโปรดแล้ว":["ເພີ່ມໃນລາຍການທີ່ມັກແລ້ວ", "Added to favorites"],"นำออกจากรายการโปรดแล้ว":["ເອົາອອກຈາກລາຍການທີ່ມັກແລ້ວ", "Removed from favorites"],"ประวัติซื้อขาย":["ປະຫວັດຊື້ຂາຍ", "Trade history"],"ปันผล":["ເງິນປັນຜົນ", "Dividend"],"ปันผลประมาณต่อปี":["ເງິນປັນຜົນໂດຍປະມານຕໍ່ປີ", "Est. dividend per year"],"ค่าธรรมเนียมที่หัก":["ຄ່າທຳນຽມທີ່ຫັກ", "Fee deducted"],"ซื้อขายหุ้นดังทั่วโลก":["ຊື້ຂາຍຮຸ້ນດັງທົ່ວໂລກ","Trade famous stocks worldwide"],"ข้อมูลกราฟจากตลาด ราคาซื้อขายจริงตามที่แอดมินกำหนด":["ຂໍ້ມູນກຣາຟຈາກຕະຫຼາດ ລາຄາຊື້ຂາຍຈິງຕາມທີ່ແອັດມິນກຳນົດ","Chart data is from the market. Actual trade prices are set by the admin."]});
-Object.assign(TRD,{"จำนวนเงินบาท (THB) ที่ต้องการโอน": ["ຈຳນວນເງິນບາດ (THB) ທີ່ຕ້ອງການໂອນ", "Thai baht (THB) amount to transfer"], "฿ บาท (THB)": ["฿ ບາດ (THB)", "฿ Thai baht (THB)"], "₭ กีบ (LAK)": ["₭ ກີບ (LAK)", "₭ Lao kip (LAK)"], "⚠ กรอกจำนวนเงินบาทก่อนครับ": ["⚠ ກະລຸນາໃສ່ຈຳນວນເງິນບາດກ່ອນ", "⚠ Please enter the baht amount first"], "กำไรประมาณการต่อวัน": ["ກຳໄລປະມານຕໍ່ມື້", "Estimated daily profit"], "กำไรสะสม วันที่": ["ກຳໄລສະສົມ ວັນທີ", "Accumulated profit · day"], "ขาดอีก": ["ຂາດອີກ", "short by"], "ตอนนี้": ["ຕອນນີ້", "current"], "ตัวเลขเป็นประมาณการตามสูตรของระบบ ไม่ใช่การรับประกันผลตอบแทน การลงทุนมีความเสี่ยง": ["ຕົວເລກເປັນການປະມານຕາມສູດຂອງລະບົບ ບໍ່ແມ່ນການຮັບປະກັນຜົນຕອບແທນ ການລົງທຶນມີຄວາມສ່ຽງ", "Figures are estimates from the system formula, not a guaranteed return. Investing carries risk."], "ท่านอยู่ระดับสูงสุดแล้ว": ["ທ່ານຢູ່ລະດັບສູງສຸດແລ້ວ", "You are at the top tier"], "ยอดคงเหลือหลังลงทุน": ["ຍອດຄົງເຫຼືອຫຼັງລົງທຶນ", "Balance after investing"], "ยอดในกระเป๋าอัปเดตแล้ว": ["ຍອດໃນກະເປົາອັບເດດແລ້ວ", "Your wallet balance is updated"], "ระดับปัจจุบันมีกรอบสีทอง": ["ລະດັບປັດຈຸບັນມີກອບສີທອງ", "the current tier has a gold frame"], "ระบบจะคำนวณกำไรให้ทันที": ["ລະບົບຈະຄຳນວນກຳໄລໃຫ້ທັນທີ", "The system calculates your profit instantly"], "รับคืนเมื่อครบสัญญา": ["ຮັບຄືນເມື່ອຄົບສັນຍາ", "Returned at contract end"], "ลงมาก อัตราต่อวันยิ่งสูง": ["ລົງຫຼາຍ ອັດຕາຕໍ່ມື້ຍິ່ງສູງ", "Invest more, higher daily rate"], "ลงเพิ่มอีก": ["ລົງເພີ່ມອີກ", "Add"], "อัตราตามจำนวนเงิน": ["ອັດຕາຕາມຈຳນວນເງິນ", "Rate by amount"], "เติมเงินก่อน": ["ເຕີມເງິນກ່ອນ", "Top up first"], "เพื่อขึ้นเป็น": ["ເພື່ອຂຶ້ນເປັນ", "to reach"], "เริ่มเพียง": ["ເລີ່ມພຽງ", "Start from"], "เลือกจำนวนเพื่อดูกำไร": ["ເລືອກຈຳນວນເພື່ອເບິ່ງກຳໄລ", "Choose an amount to see profit"], "เลื่อนดูกำไรสะสมตามวัน": ["ເລື່ອນເບິ່ງກຳໄລສະສົມຕາມວັນ", "Slide to see accumulated profit by day"], "เห็นกำไรประมาณการก่อนยืนยัน": ["ເຫັນກຳໄລປະມານກ່ອນຢືນຢັນ", "see the estimated profit before you confirm"], "ใส่จำนวนเพื่อเริ่มลงทุน": ["ໃສ່ຈຳນວນເພື່ອເລີ່ມລົງທຶນ", "Enter an amount to start"]});
+Object.assign(TRD,{"₭ กีบ": ["₭ ກີບ", "₭ Kip"], "฿ บาท": ["฿ ບາດ", "฿ Baht"], "เลือกช่องทางเติมเงิน": ["ເລືອກຊ່ອງທາງເຕີມເງິນ", "Choose a top-up method"], "กีบลาว (LAK)": ["ກີບລາວ (LAK)", "Lao kip (LAK)"], "บาทไทย (THB)": ["ບາດໄທ (THB)", "Thai baht (THB)"], "USDT (โอนตรง)": ["USDT (ໂອນຕົງ)", "USDT (direct transfer)"], "โอนผ่านธนาคาร · อัตราแลกเปลี่ยน 1 USDT = ": ["ໂອນຜ່ານທະນາຄານ · ອັດຕາແລກປ່ຽນ 1 USDT = ", "Bank transfer · rate 1 USDT = "], "โอน USDT เครือข่าย ": ["ໂອນ USDT ເຄືອຂ່າຍ ", "Transfer USDT on network "], "จำนวนเงินบาท (THB) ที่ต้องการโอน": ["ຈຳນວນເງິນບາດ (THB) ທີ່ຕ້ອງການໂອນ", "Thai baht (THB) amount to transfer"], "฿ บาท (THB)": ["฿ ບາດ (THB)", "฿ Thai baht (THB)"], "₭ กีบ (LAK)": ["₭ ກີບ (LAK)", "₭ Lao kip (LAK)"], "⚠ กรอกจำนวนเงินบาทก่อนครับ": ["⚠ ກະລຸນາໃສ່ຈຳນວນເງິນບາດກ່ອນ", "⚠ Please enter the baht amount first"], "กำไรประมาณการต่อวัน": ["ກຳໄລປະມານຕໍ່ມື້", "Estimated daily profit"], "กำไรสะสม วันที่": ["ກຳໄລສະສົມ ວັນທີ", "Accumulated profit · day"], "ขาดอีก": ["ຂາດອີກ", "short by"], "ตอนนี้": ["ຕອນນີ້", "current"], "ตัวเลขเป็นประมาณการตามสูตรของระบบ ไม่ใช่การรับประกันผลตอบแทน การลงทุนมีความเสี่ยง": ["ຕົວເລກເປັນການປະມານຕາມສູດຂອງລະບົບ ບໍ່ແມ່ນການຮັບປະກັນຜົນຕອບແທນ ການລົງທຶນມີຄວາມສ່ຽງ", "Figures are estimates from the system formula, not a guaranteed return. Investing carries risk."], "ท่านอยู่ระดับสูงสุดแล้ว": ["ທ່ານຢູ່ລະດັບສູງສຸດແລ້ວ", "You are at the top tier"], "ยอดคงเหลือหลังลงทุน": ["ຍອດຄົງເຫຼືອຫຼັງລົງທຶນ", "Balance after investing"], "ยอดในกระเป๋าอัปเดตแล้ว": ["ຍອດໃນກະເປົາອັບເດດແລ້ວ", "Your wallet balance is updated"], "ระดับปัจจุบันมีกรอบสีทอง": ["ລະດັບປັດຈຸບັນມີກອບສີທອງ", "the current tier has a gold frame"], "ระบบจะคำนวณกำไรให้ทันที": ["ລະບົບຈະຄຳນວນກຳໄລໃຫ້ທັນທີ", "The system calculates your profit instantly"], "รับคืนเมื่อครบสัญญา": ["ຮັບຄືນເມື່ອຄົບສັນຍາ", "Returned at contract end"], "ลงมาก อัตราต่อวันยิ่งสูง": ["ລົງຫຼາຍ ອັດຕາຕໍ່ມື້ຍິ່ງສູງ", "Invest more, higher daily rate"], "ลงเพิ่มอีก": ["ລົງເພີ່ມອີກ", "Add"], "อัตราตามจำนวนเงิน": ["ອັດຕາຕາມຈຳນວນເງິນ", "Rate by amount"], "เติมเงินก่อน": ["ເຕີມເງິນກ່ອນ", "Top up first"], "เพื่อขึ้นเป็น": ["ເພື່ອຂຶ້ນເປັນ", "to reach"], "เริ่มเพียง": ["ເລີ່ມພຽງ", "Start from"], "เลือกจำนวนเพื่อดูกำไร": ["ເລືອກຈຳນວນເພື່ອເບິ່ງກຳໄລ", "Choose an amount to see profit"], "เลื่อนดูกำไรสะสมตามวัน": ["ເລື່ອນເບິ່ງກຳໄລສະສົມຕາມວັນ", "Slide to see accumulated profit by day"], "เห็นกำไรประมาณการก่อนยืนยัน": ["ເຫັນກຳໄລປະມານກ່ອນຢືນຢັນ", "see the estimated profit before you confirm"], "ใส่จำนวนเพื่อเริ่มลงทุน": ["ໃສ່ຈຳນວນເພື່ອເລີ່ມລົງທຶນ", "Enter an amount to start"]});
 var _TH_RUN=/[฀-๿][฀-๿ ]*[฀-๿]|[฀-๿]/g;
 var _TH_ANY=/[฀-๿]/;
 function trStr(s){
