@@ -3327,10 +3327,11 @@ function stChoose(){
   ov.addEventListener('click',function(e){if(e.target===ov)stChClose();});
   document.body.appendChild(ov);
   var chev='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
+  var rdy=lgReady(getUD());
   var cards={
     stock:'<button type="button" class="ch-card st" onclick="stChGo(1)"><div class="ch-ic"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-9"/><path d="M15 7h5v5"/></svg></div><div><div class="ch-t">หุ้นต่างประเทศ</div><div class="ch-d">ซื้อขายหุ้นดังทั่วโลก ราคาตามตลาดจริง</div></div>'+chev+'</button>',
     mine:'<button type="button" class="ch-card mn" onclick="stChGo(0)"><div class="ch-ic"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M12 2l6.5 10.2L12 16 5.5 12.2z" fill="currentColor" opacity=".95"/><path d="M12 17.3l6.5-3.8L12 22l-6.5-8.5z" fill="currentColor" opacity=".7"/></svg></div><div><div class="ch-t">ขุด ETH</div><div class="ch-d">ลงทุนสัญญาขุด รับกำไรทุกวัน</div></div>'+chev+'</button>',
-    packs:'<button type="button" class="ch-card" style="background:linear-gradient(120deg,rgba(245,158,11,.38),rgba(15,23,42,.5))" onclick="stChClose();packsOpen()"><div class="ch-ic" style="background:linear-gradient(135deg,#f59e0b,#b45309);font-size:26px">🎁</div><div><div class="ch-t">แพ็กรางวัล</div><div class="ch-d">ซื้อแพ็ก $5 – $5,000 รับรางวัลรายวัน ปลดล็อกแพ็กถัดไป</div></div>'+chev+'</button>'
+    packs:'<button type="button" class="ch-card" style="background:linear-gradient(120deg,rgba(245,158,11,.38),rgba(15,23,42,.5))" onclick="stChClose();packsOpen()"><div class="ch-ic" style="background:linear-gradient(135deg,#f59e0b,#b45309);font-size:26px">🎁</div><div><div class="ch-t">แพ็กรางวัล'+(rdy.n?'<span style="background:#ef4444;color:#fff;font-weight:800;font-size:12px;border-radius:99px;padding:2px 9px;margin-left:8px">'+rdy.n+'</span>':'')+'</div><div class="ch-d"'+(rdy.n?' style="color:#4ade80;font-weight:700"':'')+'>'+(rdy.n?'มีรางวัลรอรับ '+lgFmt(rdy.amt):'ซื้อแพ็ก $5 – $5,000 รับรางวัลรายวัน ปลดล็อกแพ็กถัดไป')+'</div></div>'+chev+'</button>'
   };
   svcLoad().then(function(v){
     var on=['stock','mine','packs'].filter(function(k){return v[k]});
@@ -4468,52 +4469,110 @@ function lgUnlocked(ud,i){if(i===0)return true;const s=lgState(ud,i-1);return !!
 function lgFmt(n){return '$'+(Math.round(n*100)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}
 function lgLeft(ms){ms=Math.max(0,ms);const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),s=Math.floor(ms%60000/1000);return [h,m,s].map(x=>String(x).padStart(2,'0')).join(':')}
 let _lgTimer=null;
+let _lgView='list',_lgFilter='all',_lgBuy=-1;
+const LG_MON=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+function lgDate(ms){const d=new Date(ms);return d.getDate()+' '+LG_MON[d.getMonth()]+' '+d.getFullYear()}
+function lgDateShort(ms){const d=new Date(ms);return d.getDate()+' '+LG_MON[d.getMonth()]}
+function lgBtn(x){return Math.round(x*100)/100}
+// สรุปรางวัลที่รับได้ตอนนี้ (ใช้กับป้ายในเมนู)
+function lgReady(ud){
+  let n=0,amt=0;const now=Date.now();
+  if(!ud||!ud.packs)return {n:0,amt:0};
+  LADDER.forEach((L,i)=>{const st=lgState(ud,i);if(st&&!st.done&&now>=(st.last||0)+86400000){n++;amt+=Math.round(L.p*(st.pct||L.r))/100}});
+  return {n,amt};
+}
 function packsOpen(){
   if(!getUD()){return}
   if(window._svc&&window._svc.packs!==true){showToast('ขณะนี้ยังไม่เปิดให้บริการ');return}
   let ov=document.getElementById('lgOv');if(ov)ov.remove();
+  _lgView='list';_lgFilter='all';_lgBuy=-1;
   ov=document.createElement('div');ov.className='overlay';ov.id='lgOv';
-  ov.innerHTML='<div class="popup" style="max-width:400px;padding:1.2rem;"><div class="pop-hd"><div class="pop-title">🎁 แพ็กรางวัล</div><button onclick="packsClose()" style="background:none;border:0;color:#fff;font-size:22px;cursor:pointer">✕</button></div><div id="lgBody"></div></div>';
+  ov.innerHTML='<div class="popup" style="max-width:400px;padding:1.2rem;position:relative;"><div class="pop-hd"><div class="pop-title" id="lgTitle">🎁 แพ็กรางวัล</div><button onclick="packsClose()" style="background:none;border:0;color:#fff;font-size:22px;cursor:pointer">✕</button></div><div id="lgBody"></div></div>';
   document.body.appendChild(ov);
   packsRender();
-  clearInterval(_lgTimer);_lgTimer=setInterval(()=>{if(!document.getElementById('lgOv')){clearInterval(_lgTimer);return}packsRender()},1000);
+  clearInterval(_lgTimer);_lgTimer=setInterval(()=>{if(!document.getElementById('lgOv')){clearInterval(_lgTimer);return}if(_lgBuy<0&&_lgView==='list')packsRender()},1000);
 }
 function packsClose(){clearInterval(_lgTimer);const o=document.getElementById('lgOv');if(o)o.remove()}
+function packsView(v){_lgView=v;_lgBuy=-1;packsRender()}
+function packsFilter(f){_lgFilter=f;packsRender()}
 function packsRender(){
   const b=document.getElementById('lgBody');if(!b)return;
   const ud=getUD();if(!ud)return;
+  const tt=document.getElementById('lgTitle');
+  if(_lgView==='hist'){if(tt)tt.textContent='🧾 ประวัติรางวัล';b.innerHTML=lgHistHtml(ud);return}
+  if(tt)tt.textContent='🎁 แพ็กรางวัล';
   const now=Date.now();
-  let h='<div style="display:flex;justify-content:space-between;font-size:13px;color:#b6a7d6;margin-bottom:6px"><span>ยอดในกระเป๋า</span><b style="color:#ffd700">'+lgFmt(ud.usd||0)+'</b></div>'
-   +'<div style="font-size:12px;color:#b6a7d6;margin-bottom:12px;line-height:1.5">ซื้อได้แพ็กละ 1 ครั้ง กดรับรางวัลได้วันละครั้ง รับครบ '+LADDER_DAYS+' วันแล้วได้เงินต้นคืน และปลดล็อกแพ็กถัดไป</div>';
+  // สรุปด้านบน
+  let earned=0,active=0;
+  LADDER.forEach((L,i)=>{const st=lgState(ud,i);if(st){earned+=(st.claimed||0)*Math.round(L.p*(st.pct||L.r))/100;if(!st.done)active++}});
+  const rd=lgReady(ud);
+  let h='<div style="display:flex;justify-content:space-between;font-size:13px;color:#b6a7d6;margin-bottom:8px"><span>ยอดในกระเป๋า</span><b style="color:#ffd700">'+lgFmt(ud.usd||0)+'</b></div>'
+   +'<div style="display:flex;gap:8px;margin-bottom:10px">'
+   +[[lgFmt(earned),'รับแล้วทั้งหมด'],[String(active),'แพ็กที่ทำงานอยู่'],[lgFmt(rd.amt),'รอรับวันนี้']].map(x=>'<div style="flex:1;background:#1a1038;border:1px solid #3a2a6e;border-radius:12px;padding:9px 4px;text-align:center"><b style="display:block;font-size:16px;color:#ffd700">'+x[0]+'</b><span style="font-size:10.5px;color:#b6a7d6">'+x[1]+'</span></div>').join('')+'</div>'
+   +'<div style="display:flex;gap:6px;margin-bottom:12px">'
+   +[['🛒','1 ซื้อแพ็ก'],['🎁','2 รับรายวัน'],['💰','3 ครบ '+LADDER_DAYS+' วัน<br>ได้ต้นคืน'],['🔓','4 ปลดล็อก<br>แพ็กถัดไป']].map(x=>'<div style="flex:1;text-align:center;font-size:10.5px;color:#d9ccf5;background:#1a1038;border-radius:10px;padding:7px 3px"><div style="font-size:19px">'+x[0]+'</div>'+x[1]+'</div>').join('')+'</div>'
+   +'<button onclick="packsView(\'hist\')" style="width:100%;margin-bottom:14px;padding:9px;border-radius:10px;border:1px solid #3a2a6e;background:transparent;color:#d9ccf5;font-size:13px;cursor:pointer">🧾 ดูประวัติการรับรางวัล</button>';
   LADDER.forEach((L,i)=>{
     const st=lgState(ud,i),un=lgUnlocked(ud,i),rew=Math.round(L.p*L.r)/100;
     let badge='',action='',prog='',op=1,bd='rgba(157,78,221,.35)';
     if(st&&st.done){badge='<span style="padding:3px 10px;border-radius:99px;background:#0f3a24;color:#4ade80">รับครบแล้ว ✓</span>';op=.75}
     else if(st){
       badge='<span style="padding:3px 10px;border-radius:99px;background:#ffd700;color:#2a1a00">กำลังรับรางวัล</span>';bd='#ffd700';
-      const n=st.claimed||0,pc=Math.round(n/LADDER_DAYS*100),wait=(st.last||0)+86400000-now;
+      const n=st.claimed||0,pc=Math.round(n/LADDER_DAYS*100),wait=(st.last||0)+86400000-now,r2=Math.round(L.p*(st.pct||L.r))/100;
       prog='<div style="height:8px;border-radius:9px;background:#2a1d4d;margin:8px 0 4px;overflow:hidden"><i style="display:block;height:100%;width:'+pc+'%;background:linear-gradient(90deg,#4ade80,#22c55e)"></i></div><div style="display:flex;justify-content:space-between;font-size:12px;color:#b6a7d6"><span>รับแล้ว '+n+' / '+LADDER_DAYS+' วัน</span><span>'+pc+'%</span></div>';
       action=(wait<=0)
-        ?'<button onclick="packsClaim('+i+')" style="width:100%;margin-top:10px;padding:12px;border:0;border-radius:12px;background:linear-gradient(90deg,#16a34a,#4ade80);color:#052e16;font-weight:800;font-size:15px;cursor:pointer">รับรางวัลวันนี้ +'+lgFmt(rew)+(n===LADDER_DAYS-1?' + เงินต้นคืน '+lgFmt(L.p):'')+'</button>'
+        ?'<button onclick="packsClaim('+i+')" style="width:100%;margin-top:10px;padding:12px;border:0;border-radius:12px;background:linear-gradient(90deg,#16a34a,#4ade80);color:#052e16;font-weight:800;font-size:15px;cursor:pointer">รับรางวัลวันนี้ +'+lgFmt(r2)+(n===LADDER_DAYS-1?' + เงินต้นคืน '+lgFmt(L.p):'')+'</button>'
         :'<div style="margin-top:10px;padding:12px;border-radius:12px;background:#2d1f55;color:#8d7fb3;text-align:center;font-weight:700;font-size:14px">รับได้อีกใน '+lgLeft(wait)+'</div>';
     }else if(!un){badge='<span style="padding:3px 10px;border-radius:99px;background:#2d1f55;color:#a99bc7">🔒 ล็อก</span>';op=.55;bd='rgba(157,78,221,.2)'}
     else{action='<button onclick="packsBuy('+i+')" style="width:100%;margin-top:10px;padding:12px;border:0;border-radius:12px;background:linear-gradient(90deg,#d97706,#fbbf24);color:#1a1000;font-weight:800;font-size:15px;cursor:pointer">ซื้อแพ็ก '+lgFmt(L.p).replace('.00','')+'</button>'}
     h+='<div style="position:relative;border:1px solid '+bd+';border-radius:14px;padding:12px 14px;margin-bottom:12px;opacity:'+op+';background:rgba(30,10,65,.5)">'
-      +'<div style="position:absolute;top:-9px;right:12px;font-size:11px;font-weight:800;">'+badge+'</div>'
+      +'<div style="position:absolute;top:-9px;right:12px;font-size:11px;font-weight:800">'+badge+'</div>'
       +'<div style="display:flex;gap:12px;align-items:center"><div style="width:44px;height:44px;border-radius:12px;background:#2d1f55;display:flex;align-items:center;justify-content:center;font-size:22px">'+L.i+'</div>'
       +'<div><div style="font-weight:800;font-size:16px;color:#fff">แพ็ก '+lgFmt(L.p).replace('.00','')+'</div>'
-      +'<div style="font-size:12px;color:#b6a7d6">'+(un||st?'รางวัลวันละ '+lgFmt(rew)+' ('+L.r+'%) · '+LADDER_DAYS+' วัน':'ปลดล็อกเมื่อรับครบแพ็ก '+lgFmt(LADDER[i-1].p).replace('.00',''))+'</div></div></div>'
+      +'<div style="font-size:12px;color:#b6a7d6">'+(un||st?'รางวัลวันละ '+lgFmt(rew)+' ('+L.r+'%) · '+LADDER_DAYS+' วัน':'🔒 ปลดล็อกเมื่อรับครบแพ็ก '+lgFmt(LADDER[i-1].p).replace('.00',''))+'</div></div></div>'
       +prog+action+'</div>';
   });
-  h+='<div style="font-size:11px;color:#8d7fb3;line-height:1.5;margin-top:4px">อัตรารางวัลอาจมีการเปลี่ยนแปลง การลงทุนมีความเสี่ยง โปรดใช้เงินที่พร้อมรับความเสี่ยงได้เท่านั้น</div>';
+  h+='<div style="font-size:11px;color:#8d7fb3;line-height:1.5;margin-top:4px">ซื้อได้แพ็กละ 1 ครั้ง · อัตรารางวัลอาจมีการเปลี่ยนแปลง การลงทุนมีความเสี่ยง โปรดใช้เงินที่พร้อมรับความเสี่ยงได้เท่านั้น</div>';
   b.innerHTML=h;
+  if(_lgBuy>=0)lgSheet(_lgBuy);
 }
+function lgHistHtml(ud){
+  const log=(ud.packLog||[]);
+  const chips=['all'].concat(LADDER.filter((L,i)=>lgState(ud,i)).map(L=>String(L.p)));
+  let h='<button onclick="packsView(\'list\')" style="background:none;border:0;color:#b6a7d6;font-size:14px;cursor:pointer;margin-bottom:8px">← กลับ</button>'
+   +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+chips.map(c=>'<button onclick="packsFilter(\''+c+'\')" style="padding:6px 12px;border-radius:9px;border:0;font-size:12.5px;cursor:pointer;'+(_lgFilter===c?'background:#ffd700;color:#2a1a00;font-weight:800':'background:#1a1038;color:#b6a7d6')+'">'+(c==='all'?'ทั้งหมด':'แพ็ก $'+c)+'</button>').join('')+'</div>';
+  const rows=log.filter(x=>_lgFilter==='all'||String(x.p)===_lgFilter);
+  if(!rows.length)return h+'<div style="text-align:center;color:#8d7fb3;padding:2rem 0;font-size:13px">ยังไม่มีประวัติการรับรางวัล</div>';
+  return h+rows.map(x=>'<div style="display:flex;justify-content:space-between;font-size:13.5px;padding:9px 0;border-bottom:1px solid #2a1d4d;color:#d9ccf5"><span>'+lgDateShort(x.t)+' · แพ็ก $'+x.p+' ('+x.n+'/'+LADDER_DAYS+')'+(x.pr?' + ต้นคืน':'')+'</span><b style="color:#4ade80">+'+lgFmt(x.a)+'</b></div>').join('');
+}
+// หน้ายืนยันก่อนซื้อ
+function lgSheet(i){
+  const ud=getUD(),L=LADDER[i];if(!ud||!L)return;
+  const old=document.getElementById('lgSheet');if(old)old.remove();
+  const rew=Math.round(L.p*L.r)/100,tot=Math.round(L.p*L.r*LADDER_DAYS)/100,endMs=Date.now()+LADDER_DAYS*86400000;
+  const ln=(a,v,c)=>'<div style="display:flex;justify-content:space-between;font-size:14px;padding:7px 0;border-bottom:1px solid #2a1d4d;color:#d9ccf5"><span>'+a+'</span><b style="color:'+(c||'#fff')+'">'+v+'</b></div>';
+  const d=document.createElement('div');d.id='lgSheet';
+  d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:10001;background:#1a1038;border-top:1px solid #6d4bd1;border-radius:22px 22px 0 0;padding:18px;max-width:430px;margin:0 auto;box-shadow:0 -20px 60px rgba(0,0,0,.6)';
+  d.innerHTML='<div style="font-size:19px;font-weight:800;color:#fff;margin-bottom:8px">ยืนยันซื้อแพ็ก '+lgFmt(L.p).replace('.00','')+'</div>'
+   +ln('ราคาแพ็ก',lgFmt(L.p))+ln('รางวัลต่อวัน ('+L.r+'%)',lgFmt(rew))+ln('ระยะเวลา',LADDER_DAYS+' วัน')+ln('รางวัลรวม',lgFmt(tot),'#4ade80')
+   +ln('รับครบภายใน',lgDate(endMs))+ln('เงินต้นคืนเมื่อครบ',lgFmt(L.p),'#4ade80')+ln('ยอดคงเหลือหลังซื้อ',lgFmt((ud.usd||0)-L.p))
+   +'<div style="font-size:11px;color:#8d7fb3;margin:10px 0 0;line-height:1.5">การลงทุนมีความเสี่ยง อัตรารางวัลอาจเปลี่ยนแปลงได้ รับรางวัลได้วันละ 1 ครั้ง</div>'
+   +'<button onclick="packsBuyConfirm('+i+')" style="width:100%;margin-top:12px;padding:13px;border:0;border-radius:13px;background:linear-gradient(90deg,#16a34a,#4ade80);color:#052e16;font-weight:800;font-size:16px;cursor:pointer">ยืนยันซื้อ</button>'
+   +'<button onclick="lgSheetClose()" style="width:100%;margin-top:6px;padding:10px;border:0;background:transparent;color:#b6a7d6;font-size:14px;cursor:pointer">ยกเลิก</button>';
+  document.body.appendChild(d);
+}
+function lgSheetClose(){_lgBuy=-1;const d=document.getElementById('lgSheet');if(d)d.remove()}
 function packsBuy(i){
   const ud=getUD();if(!ud)return;const L=LADDER[i];
   if(!lgUnlocked(ud,i)){showToast('แพ็กนี้ยังล็อกอยู่');return}
   if(lgState(ud,i)){showToast('คุณซื้อแพ็กนี้แล้ว');return}
   if((ud.usd||0)<L.p-1e-9){showToast('ยอดในกระเป๋าไม่พอ กรุณาเติมเงิน');return}
-  if(!confirm('ซื้อแพ็ก $'+L.p+'?\nรับรางวัลวันละ '+lgFmt(L.p*L.r/100)+' เป็นเวลา '+LADDER_DAYS+' วัน แล้วได้เงินต้นคืน')) return;
+  _lgBuy=i;lgSheet(i);
+}
+function packsBuyConfirm(i){
+  lgSheetClose();
+  const ud=getUD();if(!ud)return;const L=LADDER[i];
+  if(!lgUnlocked(ud,i)||lgState(ud,i)||(ud.usd||0)<L.p-1e-9)return;
   ud.usd=Math.round(((ud.usd||0)-L.p)*1e6)/1e6;
   try{consumeBonusTurnover(ud,L.p)}catch(e){}
   ud.packs=ud.packs||{};
@@ -4527,10 +4586,12 @@ function packsClaim(i){
   if(Date.now()<(st.last||0)+86400000){showToast('ยังไม่ถึงเวลารับ');return}
   const rew=Math.round(L.p*(st.pct||L.r))/100;
   st.claimed=(st.claimed||0)+1;st.last=Date.now();
-  let gain=rew,desc='รางวัลแพ็ก $'+L.p+' ('+st.claimed+'/'+LADDER_DAYS+')';
-  if(st.claimed>=LADDER_DAYS){st.done=true;gain+=L.p;desc+=' + คืนเงินต้น'}
+  let gain=rew,desc='รางวัลแพ็ก $'+L.p+' ('+st.claimed+'/'+LADDER_DAYS+')',pr=false;
+  if(st.claimed>=LADDER_DAYS){st.done=true;gain+=L.p;desc+=' + คืนเงินต้น';pr=true}
   ud.usd=Math.round(((ud.usd||0)+gain)*1e6)/1e6;
   ud.txs=ud.txs||[];ud.txs.unshift({desc,amount:gain,unit:'USDT',time:Date.now()});
+  ud.packLog=ud.packLog||[];ud.packLog.unshift({t:Date.now(),p:L.p,n:st.claimed,a:gain,pr:pr});
+  if(ud.packLog.length>200)ud.packLog.length=200;
   saveUD(ud);try{updateNav()}catch(e){}
   showToast(st.done&&LADDER[i+1]?'🔓 รับครบแล้ว! ปลดล็อกแพ็ก $'+LADDER[i+1].p:'รับรางวัล +'+lgFmt(rew));
   packsRender();
