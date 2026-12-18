@@ -1461,6 +1461,17 @@ body:has(#adminScreen.active) #contactFab{display:none}
     <div id="svcAdBox"></div>
   </div>
 
+  <!-- อัตรากำไรแพ็กรางวัล -->
+  <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1.2rem;margin-bottom:1rem;">
+    <div style="font-family:'Orbitron',monospace;font-size:0.72rem;color:var(--gold);margin-bottom:0.4rem;">🎁 อัตรากำไรแพ็กรางวัล</div>
+    <div style="font-size:0.66rem;color:var(--text-dim);margin-bottom:0.8rem;line-height:1.5;">ตั้ง % รางวัลต่อวันของแต่ละแพ็ก (สูงสุด 3.8%) แพ็กที่ลูกค้าซื้อไปแล้วจะยังได้อัตราเดิม มีผลกับการซื้อครั้งใหม่เท่านั้น</div>
+    <div id="prAdBox"></div>
+    <div style="display:flex;gap:0.5rem;margin-top:0.6rem;">
+      <button onclick="prAdSave()" style="flex:2;padding:0.7rem;background:linear-gradient(135deg,#065f46,var(--green));border:none;border-radius:8px;color:#000;font-weight:700;cursor:pointer;">💾 บันทึกอัตรา</button>
+      <button onclick="prAdReset()" style="flex:1;padding:0.7rem;background:transparent;border:1px solid var(--border);border-radius:8px;color:var(--text-dim);cursor:pointer;">คืนค่าเริ่มต้น</button>
+    </div>
+  </div>
+
   <!-- บาทไทย -->
   <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1.2rem;margin-bottom:1rem;">
     <div style="font-family:'Orbitron',monospace;font-size:0.72rem;color:var(--gold);margin-bottom:0.8rem;">฿ เติมด้วยบาทไทย (THB)</div>
@@ -4434,6 +4445,7 @@ function svcLoad(){
   return window._db.ref('settings').once('value').then(function(sn){
     var d=sn.exists()?sn.val():{};
     window._svc={stock:d.stockOn===true,mine:d.mineOn!==false,packs:d.packsOn===true};
+    try{applyPackRates(d.packRates);}catch(e){}
     return window._svc;
   }).catch(function(){return window._svc||{stock:false,mine:true,packs:false};});
 }
@@ -4441,6 +4453,7 @@ const SVC_DEF=[['stock','stockOn','📈 หุ้นต่างประเท�
 function svcAdmLoad(){
   var el=document.getElementById('svcAdBox');if(!el)return;
   svcLoad().then(function(v){
+    try{prAdLoad();}catch(e){}
     el.innerHTML=SVC_DEF.map(function(d){
       var on=!!v[d[0]];
       return '<div style="display:flex;align-items:center;justify-content:space-between;gap:0.6rem;background:rgba(0,0,0,0.3);border:1px solid '+(on?'rgba(74,222,128,0.5)':'rgba(230,57,70,0.4)')+';border-radius:10px;padding:0.7rem;margin-bottom:0.5rem;">'
@@ -4456,6 +4469,55 @@ function svcAdmSet(k,on){
   window._db.ref('settings/'+d[1]).set(!!on).then(function(){
     showToast(on?'✅ เปิดแล้ว':'✅ ปิดแล้ว');svcAdmLoad();
   }).catch(function(){showToast('❌ ไม่สำเร็จ (ตรวจสอบ Firebase rules)');});
+}
+
+
+// ─── อัตรากำไรแพ็กรางวัล (แอดมิน) ───
+const PACK_MAX_PCT=3.8;
+function applyPackRates(pr){
+  if(!Array.isArray(LADDER))return;
+  LADDER.forEach(function(L){
+    if(L.r0==null)L.r0=L.r;
+    var v=pr&&parseFloat(pr['p'+L.p]);
+    L.r=(v>0&&v<=PACK_MAX_PCT)?Math.round(v*100)/100:L.r0;
+  });
+}
+function prAdLoad(){
+  var el=document.getElementById('prAdBox');if(!el)return;
+  var row=function(L){
+    return '<div style="display:flex;align-items:center;gap:0.5rem;background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:10px;padding:0.55rem 0.7rem;margin-bottom:0.4rem;">'
+     +'<div style="flex:0 0 62px;font-weight:700;color:#fff;font-size:0.82rem;">$'+L.p.toLocaleString('en-US')+'</div>'
+     +'<input type="number" id="prIn'+L.p+'" value="'+L.r+'" step="0.1" min="0.1" max="'+PACK_MAX_PCT+'" inputmode="decimal" oninput="prAdPrev('+L.p+')" style="width:64px;padding:0.45rem;background:rgba(0,0,0,0.4);border:1px solid var(--border);border-radius:7px;color:#fff;text-align:center;">'
+     +'<span style="font-size:0.7rem;color:var(--text-dim);">%/วัน</span>'
+     +'<div id="prPv'+L.p+'" style="flex:1;text-align:right;font-size:0.68rem;color:var(--green);line-height:1.4;"></div></div>';
+  };
+  el.innerHTML=LADDER.map(row).join('');
+  LADDER.forEach(function(L){prAdPrev(L.p)});
+}
+function prAdPrev(p){
+  var L=LADDER.filter(function(x){return x.p===p})[0],i=document.getElementById('prIn'+p),o=document.getElementById('prPv'+p);if(!L||!i||!o)return;
+  var v=parseFloat(i.value);
+  if(!(v>0)||v>PACK_MAX_PCT){o.innerHTML='<span style="color:var(--red-bright)">0.1 – '+PACK_MAX_PCT+'%</span>';return}
+  o.innerHTML='$'+(Math.round(p*v)/100).toFixed(2)+'/วัน<br>รวม '+LADDER_DAYS+' วัน $'+(Math.round(p*v)/100*LADDER_DAYS).toFixed(2);
+}
+function prAdSave(){
+  if(!window._db)return;
+  var out={},bad=false;
+  LADDER.forEach(function(L){
+    var v=parseFloat((document.getElementById('prIn'+L.p)||{}).value);
+    if(!(v>0)||v>PACK_MAX_PCT){bad=true;return}
+    out['p'+L.p]=Math.round(v*100)/100;
+  });
+  if(bad){showToast('⚠️ อัตราต้องอยู่ระหว่าง 0.1 – '+PACK_MAX_PCT+'%');return}
+  if(!confirm('บันทึกอัตรากำไรใหม่? มีผลกับการซื้อแพ็กครั้งใหม่เท่านั้น'))return;
+  window._db.ref('settings/packRates').set(out).then(function(){
+    applyPackRates(out);showToast('✅ บันทึกอัตรากำไรแล้ว');prAdLoad();
+  }).catch(function(){showToast('❌ ไม่สำเร็จ (ตรวจสอบ Firebase rules)');});
+}
+function prAdReset(){
+  if(!confirm('คืนค่าอัตรากำไรเป็นค่าเริ่มต้นทั้งหมด?'))return;
+  if(!window._db)return;
+  window._db.ref('settings/packRates').remove().then(function(){applyPackRates(null);showToast('✅ คืนค่าเริ่มต้นแล้ว');prAdLoad();}).catch(function(){showToast('❌ ไม่สำเร็จ');});
 }
 
 // ─── PACK LADDER (แพ็กรางวัล $5→$5,000) ───
@@ -4493,6 +4555,7 @@ function packsOpen(){
   ov.innerHTML='<div class="popup" style="max-width:400px;padding:1.2rem;position:relative;"><div class="pop-hd"><div class="pop-title" id="lgTitle">🎁 แพ็กรางวัล</div><button onclick="packsClose()" style="background:none;border:0;color:#fff;font-size:22px;cursor:pointer">✕</button></div><div id="lgBody"></div></div>';
   document.body.appendChild(ov);
   packsRender();
+  svcLoad().then(function(){if(document.getElementById('lgOv')&&_lgBuy<0)packsRender()});
   clearInterval(_lgTimer);_lgTimer=setInterval(()=>{if(!document.getElementById('lgOv')){clearInterval(_lgTimer);return}if(_lgBuy<0&&_lgView==='list')packsRender()},1000);
 }
 function packsClose(){clearInterval(_lgTimer);const o=document.getElementById('lgOv');if(o)o.remove()}
@@ -4518,11 +4581,11 @@ function packsRender(){
   let fr=LADDER.findIndex((L,i)=>{const x=lgState(ud,i);return !(x&&x.done)});if(fr<0)fr=LADDER.length;
   h+='<div style="font-size:12.5px;color:#b6a7d6;margin:2px 0 4px">ด่าน '+Math.min(fr+1,LADDER.length)+' / '+LADDER.length+' · รับครบแต่ละแพ็กเพื่อปลดล็อกแพ็กถัดไป</div><div style="position:relative;padding-left:40px;margin-top:14px">';
   LADDER.forEach((L,i)=>{
-    const st=lgState(ud,i),un=lgUnlocked(ud,i),rew=Math.round(L.p*L.r)/100,tot=Math.round(L.p*L.r*LADDER_DAYS)/100;
+    const st=lgState(ud,i),un=lgUnlocked(ud,i),rr=st?(st.pct||L.r):L.r,rew=Math.round(L.p*rr)/100,tot=rew*LADDER_DAYS;
     const pk='$'+L.p.toLocaleString('en-US');
     let tag,nc,nic,op=1,bd=L.tc+'55',mid='';
     if(st&&st.done){tag=['รับครบแล้ว ✓','#0f3a24','#4ade80'];nc='#22c55e';nic='✓';op=.85;
-      mid='<div style="margin-top:9px;text-align:center;font-weight:800;padding:10px;border-radius:11px;background:#0f3a24;color:#4ade80;font-size:14px">รับครบแล้ว · ได้ '+lgFmt(Math.round(L.p*(st.pct||L.r)*LADDER_DAYS)/100)+'</div>'}
+      mid='<div style="margin-top:9px;text-align:center;font-weight:800;padding:10px;border-radius:11px;background:#0f3a24;color:#4ade80;font-size:14px">รับครบแล้ว · ได้ '+lgFmt(Math.round(L.p*(st.pct||L.r))/100*LADDER_DAYS)+'</div>'}
     else if(st){
       tag=['กำลังรับ '+(st.claimed||0)+'/'+LADDER_DAYS,'#ffd700','#2a1a00'];nc='#ffd700';nic='▶';bd='#ffd700';
       const n=st.claimed||0,pc=Math.round(n/LADDER_DAYS*100),wait=(st.last||0)+86400000-now,r2=Math.round(L.p*(st.pct||L.r))/100;
@@ -4545,7 +4608,7 @@ function packsRender(){
       +'<div style="display:flex;gap:11px;align-items:center"><div style="width:46px;height:46px;border-radius:13px;background:rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;font-size:24px">'+L.i+'</div>'
       +'<div><div style="font-size:10.5px;letter-spacing:1.5px;font-weight:800;color:'+L.tc+'">'+L.tn+'</div><div style="font-size:19px;font-weight:800;color:#fff">แพ็ก '+pk+'</div></div></div>'
       +'<div style="display:flex;gap:6px;margin-top:10px">'
-      +[[L.r.toFixed(1)+'%','ต่อวัน','#fff'],[lgFmt(rew),'รางวัล/วัน','#fff'],[lgFmt(tot),'รวม '+LADDER_DAYS+' วัน','#4ade80']].map(x=>'<div style="flex:1;background:rgba(0,0,0,.3);border-radius:9px;padding:6px 2px;text-align:center"><b style="display:block;font-size:13px;color:'+x[2]+'">'+x[0]+'</b><span style="font-size:9.5px;color:#d9ccf5">'+x[1]+'</span></div>').join('')+'</div>'
+      +[[rr.toFixed(1)+'%','ต่อวัน','#fff'],[lgFmt(rew),'รางวัล/วัน','#fff'],[lgFmt(tot),'รวม '+LADDER_DAYS+' วัน','#4ade80']].map(x=>'<div style="flex:1;background:rgba(0,0,0,.3);border-radius:9px;padding:6px 2px;text-align:center"><b style="display:block;font-size:13px;color:'+x[2]+'">'+x[0]+'</b><span style="font-size:9.5px;color:#d9ccf5">'+x[1]+'</span></div>').join('')+'</div>'
       +mid+'</div>';
   });
   h+='</div>';
@@ -4566,7 +4629,7 @@ function lgHistHtml(ud){
 function lgSheet(i){
   const ud=getUD(),L=LADDER[i];if(!ud||!L)return;
   const old=document.getElementById('lgSheet');if(old)old.remove();
-  const rew=Math.round(L.p*L.r)/100,tot=Math.round(L.p*L.r*LADDER_DAYS)/100,endMs=Date.now()+LADDER_DAYS*86400000;
+  const rew=Math.round(L.p*L.r)/100,tot=Math.round(L.p*L.r)/100*LADDER_DAYS,endMs=Date.now()+LADDER_DAYS*86400000;
   const ln=(a,v,c)=>'<div style="display:flex;justify-content:space-between;font-size:14px;padding:7px 0;border-bottom:1px solid #2a1d4d;color:#d9ccf5"><span>'+a+'</span><b style="color:'+(c||'#fff')+'">'+v+'</b></div>';
   const d=document.createElement('div');d.id='lgSheet';
   d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:10001;background:#1a1038;border-top:1px solid #6d4bd1;border-radius:22px 22px 0 0;padding:18px;max-width:430px;margin:0 auto;box-shadow:0 -20px 60px rgba(0,0,0,.6)';
